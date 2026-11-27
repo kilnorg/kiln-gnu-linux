@@ -1047,7 +1047,6 @@ name = "glaze-state"
 version = "0.1.0"
 dependencies = [
  "glaze-common",
- "glaze-service",
  "serde",
  "serde_json",
  "toml",

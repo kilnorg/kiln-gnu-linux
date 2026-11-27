@@ -17,7 +17,11 @@ pub const JOURNAL_VACUUM: &str = "200M";
 
 /// `dpkg --audit` prints nothing when healthy; any non-empty output means broken packages.
 pub fn parse_dpkg_audit(out: &str) -> Vec<String> {
-    out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
+    out.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect()
 }
 
 /// Names of files in /var/lib/dpkg/updates/ (non-empty dir = interrupted dpkg run).
@@ -25,13 +29,26 @@ pub fn dpkg_interrupted(audit: &[String], updates_entries: &[String]) -> Option<
     if audit.is_empty() && updates_entries.is_empty() {
         return None;
     }
-    let detail = format!("{} audit line(s), {} pending update file(s)", audit.len(), updates_entries.len());
-    Some(Finding { id: "dpkg-interrupted", detail, suggestion: "dpkg --configure -a".into(), auto: true })
+    let detail = format!(
+        "{} audit line(s), {} pending update file(s)",
+        audit.len(),
+        updates_entries.len()
+    );
+    Some(Finding {
+        id: "dpkg-interrupted",
+        detail,
+        suggestion: "dpkg --configure -a".into(),
+        auto: true,
+    })
 }
 
 /// `apt-mark showhold`: one package per line. `known` = holds placed by Kiln (F2), excluded.
 pub fn parse_holds(out: &str, known: &[&str]) -> Vec<String> {
-    out.lines().map(str::trim).filter(|l| !l.is_empty() && !known.contains(l)).map(String::from).collect()
+    out.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !known.contains(l))
+        .map(String::from)
+        .collect()
 }
 
 /// Parse sizes like `200M`, `1G`, `512K`, `4096` (bytes), `1.5G`. Journald/systemd style, base 1024.
@@ -47,7 +64,9 @@ pub fn parse_size(s: &str) -> Option<u64> {
         _ => return None,
     };
     let v: f64 = num.trim().parse().ok()?;
-    if v < 0.0 { return None; }
+    if v < 0.0 {
+        return None;
+    }
     Some((v * mul as f64) as u64)
 }
 
@@ -73,10 +92,19 @@ pub fn journal_finding(usage: Option<u64>, cap: Option<u64>) -> Option<Finding> 
     if !over && !uncapped {
         return None;
     }
-    let detail = format!("usage {} MiB, SystemMaxUse {}", usage.unwrap_or(0) >> 20,
-        cap.map_or("unset".to_string(), |c| format!("{} MiB", c >> 20)));
-    Some(Finding { id: "journal-size", detail,
-        suggestion: format!("journalctl --vacuum-size={JOURNAL_VACUUM}; set SystemMaxUse={JOURNAL_VACUUM}"), auto: true })
+    let detail = format!(
+        "usage {} MiB, SystemMaxUse {}",
+        usage.unwrap_or(0) >> 20,
+        cap.map_or("unset".to_string(), |c| format!("{} MiB", c >> 20))
+    );
+    Some(Finding {
+        id: "journal-size",
+        detail,
+        suggestion: format!(
+            "journalctl --vacuum-size={JOURNAL_VACUUM}; set SystemMaxUse={JOURNAL_VACUUM}"
+        ),
+        auto: true,
+    })
 }
 
 /// `df -B1 --output=avail,size /` (header + one row) -> (avail, size) bytes.
@@ -102,9 +130,21 @@ pub struct CleanupStep {
 /// Safe-to-risky order from the doc, subset implemented in v0.
 pub fn cleanup_order() -> Vec<CleanupStep> {
     vec![
-        CleanupStep { name: "apt clean", cmd: "apt-get clean", list_only: false },
-        CleanupStep { name: "old journals", cmd: "journalctl --vacuum-size=200M", list_only: false },
-        CleanupStep { name: "old kernels", cmd: "apt-get autoremove --purge", list_only: true },
+        CleanupStep {
+            name: "apt clean",
+            cmd: "apt-get clean",
+            list_only: false,
+        },
+        CleanupStep {
+            name: "old journals",
+            cmd: "journalctl --vacuum-size=200M",
+            list_only: false,
+        },
+        CleanupStep {
+            name: "old kernels",
+            cmd: "apt-get autoremove --purge",
+            list_only: true,
+        },
     ]
 }
 
@@ -113,14 +153,21 @@ pub fn disk_finding(avail: u64, size: u64) -> Option<Finding> {
         return None;
     }
     let order: Vec<_> = cleanup_order().iter().map(|s| s.name).collect();
-    Some(Finding { id: "disk-low", detail: format!("{} MiB free of {} MiB", avail >> 20, size >> 20),
-        suggestion: format!("cleanup order (stop at 3 GB free): {}", order.join(", ")), auto: false })
+    Some(Finding {
+        id: "disk-low",
+        detail: format!("{} MiB free of {} MiB", avail >> 20, size >> 20),
+        suggestion: format!("cleanup order (stop at 3 GB free): {}", order.join(", ")),
+        auto: false,
+    })
 }
 
 /// Compare dotted/dashed version strings numerically segment by segment ("6.12.9-amd64" < "6.12.10-amd64").
 pub fn ver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let key = |s: &str| -> Vec<u64> {
-        s.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).map(|p| p.parse().unwrap_or(0)).collect()
+        s.split(|c: char| !c.is_ascii_digit())
+            .filter(|p| !p.is_empty())
+            .map(|p| p.parse().unwrap_or(0))
+            .collect()
     };
     key(a).cmp(&key(b))
 }
@@ -129,10 +176,13 @@ pub fn ver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 /// Returns removable old kernels: everything except the running and the newest, only when more than
 /// two kernels exist besides the running one.
 pub fn old_kernels(pkgs: &str, running: &str) -> Vec<String> {
-    let mut vers: Vec<String> = pkgs.lines().map(str::trim)
+    let mut vers: Vec<String> = pkgs
+        .lines()
+        .map(str::trim)
         .filter_map(|l| l.strip_prefix("linux-image-"))
         .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
-        .map(String::from).collect();
+        .map(String::from)
+        .collect();
     vers.sort_by(|a, b| ver_cmp(a, b));
     let others: Vec<String> = vers.into_iter().filter(|v| v != running.trim()).collect();
     if others.len() <= 2 {
@@ -159,7 +209,10 @@ mod tests {
     #[test]
     fn holds_minus_known() {
         let out = "linux-image-amd64\nnvidia-driver\n\nfoo\n";
-        assert_eq!(parse_holds(out, &["nvidia-driver"]), vec!["linux-image-amd64", "foo"]);
+        assert_eq!(
+            parse_holds(out, &["nvidia-driver"]),
+            vec!["linux-image-amd64", "foo"]
+        );
     }
 
     #[test]
@@ -174,7 +227,10 @@ mod tests {
     #[test]
     fn journal() {
         let out = "Archived and active journals take up 612.0M in the file system.\n";
-        assert_eq!(parse_journal_usage(out), Some((612.0 * (1u64 << 20) as f64) as u64));
+        assert_eq!(
+            parse_journal_usage(out),
+            Some((612.0 * (1u64 << 20) as f64) as u64)
+        );
         assert_eq!(parse_journal_usage("garbage"), None);
         let conf = "[Journal]\n#SystemMaxUse=\nSystemMaxUse=1G\nSystemMaxUse=200M\n";
         assert_eq!(parse_journald_cap(conf), Some(200 << 20));
@@ -194,7 +250,10 @@ mod tests {
         assert!(disk_low(2_900_000_000, 100 << 30)); // < 5 %? 2.7 GiB of 100 GiB
         assert!(parse_df("Avail 1B-blocks\n").is_none());
         let f = disk_finding(a, s).unwrap();
-        assert!(f.suggestion.starts_with("cleanup order") && f.suggestion.contains("apt clean, old journals"));
+        assert!(
+            f.suggestion.starts_with("cleanup order")
+                && f.suggestion.contains("apt clean, old journals")
+        );
         assert!(!f.auto);
     }
 
@@ -209,7 +268,10 @@ mod tests {
     fn kernels() {
         let pkgs = "linux-image-6.12.9-amd64\nlinux-image-6.12.10-amd64\nlinux-image-6.12.2-amd64\nlinux-image-6.12.11-amd64\nlinux-image-amd64\n";
         // running 6.12.10; others = 2, 9, 11 -> 3 > 2 -> remove all but newest (11): 2 and 9
-        assert_eq!(old_kernels(pkgs, "6.12.10-amd64\n"), vec!["6.12.2-amd64", "6.12.9-amd64"]);
+        assert_eq!(
+            old_kernels(pkgs, "6.12.10-amd64\n"),
+            vec!["6.12.2-amd64", "6.12.9-amd64"]
+        );
         let few = "linux-image-6.12.9-amd64\nlinux-image-6.12.10-amd64\n";
         assert!(old_kernels(few, "6.12.10-amd64").is_empty());
     }

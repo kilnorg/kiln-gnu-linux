@@ -71,7 +71,11 @@ impl ThemeTokens {
     /// Emit GTK4 CSS; `panel_texture` is a finer, fainter tile for the
     /// taskbar (`(url, tile_px)`, drawn at half size); `None` uses the
     /// surface texture there too.
-    pub fn to_gtk_css_full(&self, opts: CssOptions, panel_texture: Option<(String, u32)>) -> String {
+    pub fn to_gtk_css_full(
+        &self,
+        opts: CssOptions,
+        panel_texture: Option<(String, u32)>,
+    ) -> String {
         let m = &self.metrics;
         let p = &self.palette;
         let ty = &self.typography;
@@ -584,6 +588,11 @@ impl ThemeTokens {
              transition: background-color {micro}ms {ease}; }}\n\
              .glaze-start-pane button.glaze-rail-item:hover {{ background-color: alpha(@glaze_ink, 0.08); }}\n\
              .glaze-start-list {{ padding: 6px 4px; }}\n\
+             .glaze-start-search {{ padding: 16px; }}\n\
+             .glaze-start-search list {{ background: none; color: @glaze_text_primary; }}\n\
+             .glaze-start-search row {{ min-height: 36px; padding: 0 10px; }}\n\
+             .glaze-start-search row:hover {{ background-color: alpha(@glaze_ink, 0.08); }}\n\
+             .glaze-start-search row:selected {{ background-color: @glaze_accent_soft; color: @glaze_accent_soft_text; }}\n\
              .glaze-start-pane button.glaze-start-letter {{ min-height: 30px; min-width: 30px; padding: 0 10px; \
              border-radius: 0; font-weight: {weight}; color: @glaze_text_primary; }}\n\
              .glaze-start-pane button.glaze-start-letter:hover {{ background-color: alpha(@glaze_ink, 0.08); }}\n\

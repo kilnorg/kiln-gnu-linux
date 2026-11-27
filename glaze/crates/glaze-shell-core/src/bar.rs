@@ -390,11 +390,11 @@ const DEFAULT_PIN_CATEGORIES: &[(&str, &[&str])] = &[
     ),
     (
         "FileManager",
-        &["thunar", "org.gnome.Nautilus", "pcmanfm", "nemo"],
+        &["org.kiln.Files", "thunar", "org.gnome.Nautilus", "pcmanfm", "nemo"],
     ),
     (
         "TerminalEmulator",
-        &["foot", "org.gnome.Console", "kitty", "alacritty"],
+        &["org.kiln.Terminal", "foot", "org.gnome.Console", "kitty", "alacritty"],
     ),
     ("Settings", &["glaze-settings"]),
 ];
@@ -671,7 +671,18 @@ mod tests {
         with_settings.push(app("firefox-esr", "Firefox ESR", &["WebBrowser"]));
         assert_eq!(
             effective_pins(&[], true, &with_settings),
-            vec!["firefox-esr", "org.gnome.Nautilus", "foot", "glaze-settings"]
+            vec![
+                "firefox-esr",
+                "org.gnome.Nautilus",
+                "foot",
+                "glaze-settings"
+            ]
+        );
+        with_settings.push(app("org.kiln.Files", "Kiln Files", &["FileManager"]));
+        with_settings.push(app("org.kiln.Terminal", "Kiln Terminal", &["TerminalEmulator"]));
+        assert_eq!(
+            effective_pins(&[], true, &with_settings),
+            vec!["firefox-esr", "org.kiln.Files", "org.kiln.Terminal", "glaze-settings"]
         );
         assert!(effective_pins(&[], false, &apps).is_empty());
         let user = vec!["vim".to_string(), "vim".to_string(), " ".to_string()];
@@ -692,7 +703,15 @@ mod tests {
             win("6", "foot", "a", false, false),
         ];
         let pins = vec!["thunar".to_string(), "glaze-settings".to_string()];
-        let b = merged_buttons(&ws, &apps, &pins, GroupingMode::Always, LabelMode::IconOnly, &M, 0);
+        let b = merged_buttons(
+            &ws,
+            &apps,
+            &pins,
+            GroupingMode::Always,
+            LabelMode::IconOnly,
+            &M,
+            0,
+        );
         let keys: Vec<&str> = b.iter().map(|b| b.key.as_str()).collect();
         assert_eq!(keys, ["app:thunar", "app:glaze-settings", "app:foot"]);
         assert!(b[0].windows.is_empty());

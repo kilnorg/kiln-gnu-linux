@@ -40,6 +40,7 @@ use smithay::backend::renderer::{Bind, Offscreen};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
+use smithay::backend::SwapBuffersError;
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::drm::control::{connector, crtc, Device as ControlDevice, ModeTypeFlags};
 use smithay::reexports::input::Libinput;
@@ -57,6 +58,7 @@ pub type GbmDrmCompositor =
 /// Formats tried for the primary plane, in order.
 const COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Argb8888, Fourcc::Xrgb8888];
 const STATS_EVERY: Duration = Duration::from_secs(5);
+const FLIP_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 /// The offscreen composition target of one output.
 pub struct OffscreenTarget {
@@ -78,6 +80,8 @@ pub struct OutputSurface {
     pub dirty: bool,
     /// A frame-callback timer is armed (after an empty render).
     pub idle_timer: bool,
+    /// Earliest retry after a temporary DRM submission failure.
+    pub flip_retry_at: Option<Instant>,
     pub refresh: Duration,
     pub last_vblank: Option<Instant>,
 }
@@ -146,13 +150,13 @@ pub fn init(state: &mut State) -> io::Result<()> {
         })
         .map_err(|e| io::Error::other(format!("libinput source: {e}")))?;
 
-    state.backend = Some(BackendData::Udev(UdevData {
+    state.backend = Some(BackendData::Udev(Box::new(UdevData {
         session,
         primary,
         gpu: None,
         libinput,
         vblank_stats: Default::default(),
-    }));
+    })));
     state.software_cursor = true;
 
     state
@@ -482,6 +486,7 @@ pub fn scan_connectors(state: &mut State) {
                     pending: false,
                     dirty: true,
                     idle_timer: false,
+                    flip_retry_at: None,
                     refresh: Duration::from_secs_f64(1.0 / f64::from(hz)),
                     last_vblank: None,
                 },
@@ -522,6 +527,7 @@ fn pause(state: &mut State) {
         gpu.drm.pause();
         for s in gpu.surfaces.values_mut() {
             s.pending = false;
+            s.last_vblank = None;
         }
     }
 }
@@ -544,6 +550,7 @@ fn resume(state: &mut State) {
             }
             s.pending = false;
             s.dirty = true;
+            s.flip_retry_at = None;
         }
     }
     // Connectors may have changed while we were away.
@@ -562,6 +569,9 @@ fn on_vblank(state: &mut State, crtc: crtc::Handle) {
     let Some(s) = gpu.surfaces.get_mut(&crtc) else {
         return;
     };
+    if !s.pending {
+        return;
+    }
     if let Err(e) = s.compositor.frame_submitted() {
         warn!(?e, "frame_submitted");
     }
@@ -584,6 +594,7 @@ pub fn render_pending(state: &mut State) {
     let animating = state.animating();
     let mark_all = std::mem::take(&mut state.needs_redraw) || animating;
     let active = udev_data(state).is_some_and(|d| d.session.is_active());
+    let now = Instant::now();
     let crtcs: Vec<crtc::Handle> = {
         let Some(data) = udev_data_mut(state) else {
             return;
@@ -601,7 +612,7 @@ pub fn render_pending(state: &mut State) {
         }
         gpu.surfaces
             .iter()
-            .filter(|(_, s)| s.dirty && !s.pending)
+            .filter(|(_, s)| s.dirty && !s.pending && s.flip_retry_at.is_none_or(|at| at <= now))
             .map(|(c, _)| *c)
             .collect()
     };
@@ -616,6 +627,7 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
         return;
     };
     let mut flipped = false;
+    let mut retry_flip = false;
     let mut output = None;
     let mut refresh = Duration::from_millis(16);
     let t0 = Instant::now();
@@ -664,18 +676,36 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
                         log_damage(&result, n_elems);
                     }
                     if result.is_empty {
+                        s.flip_retry_at = None;
                         state.empty_renders += 1;
                     } else {
-                        match s.compositor.queue_frame(()) {
+                        match s.compositor.queue_frame(()).map_err(SwapBuffersError::from) {
                             Ok(()) => {
                                 s.pending = true;
+                                s.flip_retry_at = None;
                                 flipped = true;
                             }
-                            Err(e) => warn!(?e, "queue_frame failed"),
+                            Err(SwapBuffersError::TemporaryFailure(e)) => {
+                                // DRM can revoke scan-out before libseat delivers PauseSession.
+                                // Keep this output dirty and limit retries if the seat stays active.
+                                if s.flip_retry_at.is_none() {
+                                    info!(?e, output = %s.output.name(), "temporary page flip failure; retry scheduled");
+                                }
+                                s.dirty = true;
+                                s.flip_retry_at = Some(Instant::now() + FLIP_RETRY_DELAY);
+                                retry_flip = true;
+                            }
+                            Err(e) => {
+                                s.flip_retry_at = None;
+                                warn!(?e, "queue_frame failed");
+                            }
                         }
                     }
                 }
-                Err(e) => warn!(?e, "render_frame failed"),
+                Err(e) => {
+                    s.flip_retry_at = None;
+                    warn!(?e, "render_frame failed");
+                }
             }
         }
     }
@@ -689,6 +719,13 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
         state.frame_stats.push(ms);
         state.frames_total += 1;
         crate::render::send_frames(state, &output, state.now());
+    } else if retry_flip {
+        // Wake the loop even when no input or animations are driving redraws.
+        let _ = state
+            .loop_handle
+            .insert_source(Timer::from_duration(FLIP_RETRY_DELAY), |_, _, _| {
+                TimeoutAction::Drop
+            });
     } else {
         arm_idle_frame_timer(state, crtc, refresh);
     }

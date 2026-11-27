@@ -636,7 +636,9 @@ x = 1
 
     #[test]
     fn amoled_gives_black_surfaces_only_in_dark() {
-        let l = parse_checked("[appearance]\nscheme = \"dark\"\namoled = true\n[desktop]\nwallpaper_dim = 3\n");
+        let l = parse_checked(
+            "[appearance]\nscheme = \"dark\"\namoled = true\n[desktop]\nwallpaper_dim = 3\n",
+        );
         assert!(l.issues.iter().any(|i| i.path == "desktop.wallpaper_dim"));
         assert_eq!(l.config.desktop.wallpaper_dim, 0.0);
         let (t, _) = resolve_tokens(&l.config, None);

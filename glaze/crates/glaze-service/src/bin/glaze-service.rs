@@ -68,7 +68,10 @@ fn list_apps() -> ExitCode {
     for app in registry.apps() {
         println!("{}\t{}", app.id, app.name);
     }
-    eprintln!("glaze-service: {} application(s) discovered", registry.len());
+    eprintln!(
+        "glaze-service: {} application(s) discovered",
+        registry.len()
+    );
     ExitCode::SUCCESS
 }
 
@@ -161,7 +164,10 @@ fn serve() -> ExitCode {
     use glaze_service::IpcServer;
 
     let registry = discover();
-    eprintln!("glaze-service: {} application(s) discovered", registry.len());
+    eprintln!(
+        "glaze-service: {} application(s) discovered",
+        registry.len()
+    );
 
     let server = match attach_backend() {
         Some(backend) => IpcServer::with_backend(registry, backend),

@@ -33,22 +33,18 @@ docs/                     architecture, visual spec, testing, man pages, ADRs
 ## Build and run
 
 ```bash
-./scripts/bootstrap-fedora.sh   # build deps (prints what it installs)
-./scripts/build.sh              # workspace + GTK apps
-./scripts/test.sh               # fmt, clippy, tests, a11y audit, cross-target checks
-./scripts/run-nested.sh         # panel + launcher in a nested window
+./scripts/build.sh --release    # workspace and GTK apps on Debian
+./scripts/test.sh               # fmt, clippy and tests
+./scripts/run-nested.sh         # panel and launcher in a nested window
 ```
 
 Portable crates build and test anywhere: `cargo test --workspace`.
 
-## Status
+## Current desktop
 
-Verified so far is **compile-time only** — unit tests, `cargo check`/`clippy` for
-`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`, and type-checking of
-the GTK apps. The shell, settings app and compositor have **not been run**;
-there is no runtime evidence yet for Wayland/layer-shell, Sway IPC, D-Bus
-tray/notifications, portals or XWayland. See `PROJECT_STATUS.md` for the exact
-list of what passes, what is unverified and why.
+The default desktop uses the full-width Glaze taskbar and two-pane Start menu. Default Start tiles and taskbar pins prefer installed Kiln apps. Custom app pins and tile groups are stored in the user's Glaze configuration and state.
+
+On the Debian ARM64 development VM, `scripts/vm/sync-build.sh` uses `~/glaze`. Run `scripts/vm/m4-build.sh --release` to build and deploy that same checkout for the separate tty2 compositor session. The VM has been used to exercise the shell on Sway and Glaze's DRM compositor. See `PROJECT_STATUS.md` for test details.
 
 ## Docs
 

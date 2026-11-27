@@ -82,15 +82,13 @@ pub fn toggle_start() {
 }
 
 /// Wire the start menu to `button`.
-pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) {
+pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) -> Box<dyn Fn()> {
     START_BUTTON.with(|b| *b.borrow_mut() = Some(button.downgrade()));
     if ctx.cfg.launcher.style == glaze_common::config::MenuStyle::TwoPane {
-        crate::start_pane::attach(button, ctx, position);
-        return;
+        return crate::start_pane::attach(button, ctx, position);
     }
     if ctx.cfg.launcher.style == glaze_common::config::MenuStyle::Classic {
-        crate::classic_menu::attach(button, ctx, position);
-        return;
+        return crate::classic_menu::attach(button, ctx, position);
     }
     let lc = &ctx.cfg.launcher;
     let pop = gtk4::Popover::new();
@@ -266,6 +264,18 @@ pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) {
         let b = button.clone();
         pop.connect_closed(move |_| b.remove_css_class("glaze-open"));
     }
+    let weak = Rc::downgrade(&menu);
+    let button = button.downgrade();
+    Box::new(move || {
+        if let (Some(m), Some(b)) = (weak.upgrade(), button.upgrade()) {
+            if !m.pop.is_visible() || m.closing.get() {
+                m.open();
+                b.add_css_class("glaze-open");
+            } else {
+                m.entry.grab_focus();
+            }
+        }
+    })
 }
 
 impl Menu {

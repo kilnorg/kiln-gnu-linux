@@ -277,7 +277,11 @@ mod tests {
 
     fn tempdir(tag: &str) -> PathBuf {
         let mut p = std::env::temp_dir();
-        p.push(format!("glaze-registry-test-{}-{}", tag, std::process::id()));
+        p.push(format!(
+            "glaze-registry-test-{}-{}",
+            tag,
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
         p

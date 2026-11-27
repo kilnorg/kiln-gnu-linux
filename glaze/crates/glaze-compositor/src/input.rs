@@ -344,14 +344,19 @@ pub fn under(state: &State, pos: Point<f64, Logical>) -> Option<Under> {
     let map = layer_map_for_output(output);
     let layer_hit = |layers: &[Layer]| -> Option<Under> {
         for layer in layers {
-            if let Some(l) = map.layer_under(*layer, pos - output_geo.loc.to_f64()) {
-                let geo = map.layer_geometry(l)?;
-                let rel = pos - output_geo.loc.to_f64() - geo.loc.to_f64();
-                if let Some((surface, loc)) = l.surface_under(rel, WindowSurfaceType::ALL) {
-                    return Some(Under::Surface(
-                        surface,
-                        (loc + geo.loc + output_geo.loc).to_f64(),
-                    ));
+            // A popover stays interactive above the transparent dismiss layer.
+            for kind in [
+                WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE,
+                WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE,
+            ] {
+                for l in map.layers_on(*layer).rev() {
+                    let Some(geo) = map.layer_geometry(l) else {
+                        continue;
+                    };
+                    let origin = (geo.loc + output_geo.loc).to_f64();
+                    if let Some((surface, loc)) = l.surface_under(pos - origin, kind) {
+                        return Some(Under::Surface(surface, loc.to_f64() + origin));
+                    }
                 }
             }
         }
@@ -607,6 +612,8 @@ fn on_button<B: InputBackend>(state: &mut State, event: B::PointerButtonEvent) {
                 {
                     if state.wm.focused() != Some(id.as_str()) {
                         state.activate_window(&id);
+                    } else {
+                        state.restore_window_keyboard_focus();
                     }
                 } else {
                     focus_layer_if_interactive(state, &root, serial);

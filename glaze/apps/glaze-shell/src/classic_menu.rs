@@ -109,7 +109,7 @@ pub struct Classic {
 }
 
 /// Wire the classic menu to the Start button.
-pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) {
+pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) -> Box<dyn Fn()> {
     let pop = gtk4::Popover::new();
     pop.add_css_class("glaze-popover");
     pop.add_css_class("glaze-classic-menu");
@@ -254,6 +254,21 @@ pub fn attach(button: &gtk4::Button, ctx: &Ctx, position: PanelPosition) {
             m.close_submenus_from(1);
         });
     }
+    let weak = Rc::downgrade(&me);
+    let button = button.downgrade();
+    Box::new(move || {
+        if let (Some(m), Some(b)) = (weak.upgrade(), button.upgrade()) {
+            if !m.pop.is_visible() {
+                *m.kbd_restore.borrow_mut() = Some(crate::menu::hold_keyboard(b.upcast_ref()));
+            }
+            if !m.pop.is_visible() || m.closing.get() {
+                m.open();
+                b.add_css_class("glaze-open");
+            } else {
+                m.entry.grab_focus();
+            }
+        }
+    })
 }
 
 /// Vertical brand strip: arches mark and a rotated "Kiln GNU/Linux"

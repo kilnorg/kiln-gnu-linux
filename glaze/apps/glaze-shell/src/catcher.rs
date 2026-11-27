@@ -7,7 +7,8 @@
 //! It belongs to the shell itself, so the popup grab is not broken by a
 //! click on it; the click lands here instead and runs the menu's own
 //! animated close (fade + slide, instant under reduced motion). Clicks on
-//! the taskbar still reach the taskbar.
+//! the taskbar still reach the taskbar. Between menus the layer stays mapped
+//! with an empty input region.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,20 +69,39 @@ fn window() -> Option<gtk4::Window> {
     })
 }
 
-/// Map the catcher for `pop`; a click on it calls `close` (the menu's
-/// animated close). It unmaps itself when the popover closes, however
-/// that happens.
+fn set_catching(window: &gtk4::Window, catching: bool) {
+    if let Some(surface) = window.surface() {
+        if catching {
+            surface.set_input_region(None);
+        } else {
+            let empty = gtk4::cairo::Region::create();
+            surface.set_input_region(Some(&empty));
+        }
+        window.queue_draw();
+    }
+}
+
+/// Enable the catcher until this popover closes.
 pub fn guard(pop: &gtk4::Popover, close: Rc<dyn Fn()>) {
     let Some(w) = window() else { return };
-    ON_CLICK.with(|o| *o.borrow_mut() = Some(close));
+    ON_CLICK.with(|o| *o.borrow_mut() = Some(close.clone()));
     if !w.is_visible() {
         w.present();
     }
-    // One-shot: unmap on this popover's next `closed`.
+    set_catching(&w, true);
+
     let handler: Rc<RefCell<Option<gtk4::glib::SignalHandlerId>>> = Rc::new(RefCell::new(None));
     let h2 = handler.clone();
     let id = pop.connect_closed(move |p| {
-        release();
+        // A different popover can acquire the catcher before this one closes.
+        let owns_catcher = ON_CLICK.with(|o| {
+            o.borrow()
+                .as_ref()
+                .is_some_and(|active| Rc::ptr_eq(active, &close))
+        });
+        if owns_catcher {
+            release();
+        }
         if let Some(id) = h2.borrow_mut().take() {
             p.disconnect(id);
         }
@@ -89,24 +109,14 @@ pub fn guard(pop: &gtk4::Popover, close: Rc<dyn Fn()>) {
     *handler.borrow_mut() = Some(id);
 }
 
-/// Unmap the catcher (the menu closed).
+/// Disable the catcher when a menu closes or the shell rebuilds its panels.
 pub fn release() {
     ON_CLICK.with(|o| *o.borrow_mut() = None);
     CATCHER.with(|c| {
         if let Some(w) = c.borrow().as_ref() {
-            if w.is_visible() {
-                w.set_visible(false);
-            }
-        }
-    });
-}
-
-/// Drop the surface (shell rebuild / exit).
-pub fn destroy() {
-    release();
-    CATCHER.with(|c| {
-        if let Some(w) = c.borrow_mut().take() {
-            gtk4::glib::idle_add_local_once(move || w.destroy());
+            // GTK destroys the layer role before committing its detach when
+            // hidden. Smithay 0.7 validates that commit against reset anchors.
+            set_catching(w, false);
         }
     });
 }

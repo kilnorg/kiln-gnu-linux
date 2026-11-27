@@ -21,8 +21,8 @@ use smithay::desktop::Window;
 use crate::state::{GhostSurface, State};
 
 pub enum BackendData {
-    Winit(winit::WinitData),
-    Udev(udev::UdevData),
+    Winit(Box<winit::WinitData>),
+    Udev(Box<udev::UdevData>),
 }
 
 impl BackendData {

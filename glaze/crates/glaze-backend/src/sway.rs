@@ -18,9 +18,9 @@ use serde::Deserialize;
 
 use std::collections::HashMap;
 
-use crate::{
-    Backend, BackendError, BackendEvent, EventSource, Frame, FrameColors, LayoutMode, LayoutScope,
-};
+#[cfg(unix)]
+use crate::EventSource;
+use crate::{Backend, BackendError, BackendEvent, Frame, FrameColors, LayoutMode, LayoutScope};
 
 /// The 6-byte i3 IPC magic string that prefixes every frame.
 pub const MAGIC: &[u8; 6] = b"i3-ipc";

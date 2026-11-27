@@ -617,7 +617,7 @@ impl Shell {
         if let Some(c) = self.controls.borrow_mut().take() {
             c.destroy();
         }
-        crate::catcher::destroy();
+        crate::catcher::release();
     }
 
     /// Compare the taskbar's window list with the compositor's; apply and

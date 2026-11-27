@@ -54,112 +54,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
-name = "glaze-backend"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "glaze-common"
-version = "0.1.0"
-dependencies = [
- "glaze-design",
- "serde",
- "serde_json",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "glaze-design"
-version = "0.1.0"
-dependencies = [
- "serde",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "glaze-desktop"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "glaze-service",
- "serde",
- "serde_json",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "glaze-i18n"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "glaze-service"
-version = "0.1.0"
-dependencies = [
- "glaze-backend",
- "glaze-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "glaze-session"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "glaze-service",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "glaze-shell"
-version = "0.1.0"
-dependencies = [
- "glaze-backend",
- "glaze-common",
- "glaze-design",
- "glaze-desktop",
- "glaze-i18n",
- "glaze-service",
- "glaze-session",
- "glaze-shell-core",
- "glaze-wm",
- "glib",
- "gtk4",
- "gtk4-layer-shell",
- "libc",
-]
-
-[[package]]
-name = "glaze-shell-core"
-version = "0.1.0"
-dependencies = [
- "glaze-backend",
- "glaze-common",
- "glaze-service",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "glaze-wm"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "field-offset"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -337,6 +231,114 @@ dependencies = [
  "khronos_api",
  "log",
  "xml-rs",
+]
+
+[[package]]
+name = "glaze-backend"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-common"
+version = "0.1.0"
+dependencies = [
+ "glaze-design",
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "glaze-design"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "glaze-desktop"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "glaze-service",
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "glaze-i18n"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-service"
+version = "0.1.0"
+dependencies = [
+ "glaze-backend",
+ "glaze-common",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-session"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "glaze-service",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-shell"
+version = "0.1.0"
+dependencies = [
+ "glaze-backend",
+ "glaze-common",
+ "glaze-design",
+ "glaze-desktop",
+ "glaze-i18n",
+ "glaze-service",
+ "glaze-session",
+ "glaze-shell-core",
+ "glaze-wm",
+ "glib",
+ "gtk4",
+ "gtk4-layer-shell",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-shell-core"
+version = "0.1.0"
+dependencies = [
+ "glaze-backend",
+ "glaze-common",
+ "glaze-service",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "glaze-wm"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,22 +1,30 @@
-/target
-**/target
-**/*.rs.bk
+# Build output and caches
+target/
+__pycache__/
+*.py[cod]
+*.rs.bk
 *.pdb
 *.log
-/build
-/dist
+/build/
+/dist/
+/out/
 # Local runtime state produced by developer mode
-/.glaze-dev
-scripts/dev/pkg-config-stub/target
+/.glaze-dev/
 # Kiln ISO: staged build output and live-build artefacts (see packaging/kilnlinux/image/stage.sh)
 /packaging/kilnlinux/image/config/includes.chroot/usr/local/*
 /packaging/kilnlinux/image/config/includes.chroot/usr/share/plymouth
+/packaging/kilnlinux/image/config/includes.chroot/usr/share/kiln/kiln-base.deb
 /packaging/kilnlinux/image/config/includes.chroot/etc/skel/.config
 /packaging/kilnlinux/image/chroot
 /packaging/kilnlinux/image/binary
 /packaging/kilnlinux/image/cache
 /packaging/kilnlinux/image/.build
 *.iso
+*.iso.sha256
+*.qcow2
+*.qcow2.*
+*.sock
+fedeos_key*
 docs/design-ref/
 
 # Local agent/working notes (not part of the project)
@@ -25,6 +33,11 @@ docs/design-ref/
 /GOAL.md
 /START_PROMPT.md
 /PROJECT_STATUS.md
+/HANDOFF.md
 .claude/
 .cursor/
 .DS_Store
+.env
+.env.*
+!.env.example
+!.env.sample

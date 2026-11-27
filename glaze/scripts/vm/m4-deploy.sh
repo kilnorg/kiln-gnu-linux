@@ -1,17 +1,36 @@
 #!/usr/bin/env bash
-#
-# Glaze M4: copy the compositor-session test builds from ~/glaze-comp into
-# ~/.local/glaze-m4/bin in the VM (the tty2 test session puts that first on
-# PATH; the tty1 session's ~/.local/bin binaries are not touched).
-#
-# Usage: scripts/vm/m4-deploy.sh [debug|release]   (default: debug)
+# Deploy a complete, single-profile build from the current VM checkout to tty2.
+# Usage: scripts/vm/m4-deploy.sh [debug|release] (default: debug)
 set -euo pipefail
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VM="${GLAZE_VM:-$ROOT/../vm}"
-P="${1:-debug}"
-"$VM" "set -e; mkdir -p ~/.local/glaze-m4/bin; cd ~/glaze-comp
-  for b in target/$P/glaze-compositor target/$P/glaze-toplevel-ctl target/$P/glaze-session target/$P/glaze-service target/$P/glaze \
-           apps/glaze-shell/target/$P/glaze-shell apps/glaze-settings/target/$P/glaze-settings; do
-    [ -x \"\$b\" ] && install -m 755 \"\$b\" ~/.local/glaze-m4/bin/ && echo \"  \$b\"
-  done; true"
-echo "[vm] deployed to ~/.local/glaze-m4/bin"
+VM_DIR=$(printf '%q' "${GLAZE_VM_DIR:-glaze}")
+profile="${1:-debug}"
+case "$profile" in
+    debug|release) ;;
+    *) echo "Usage: $0 [debug|release]" >&2; exit 2 ;;
+esac
+
+"$VM" "cd ~/$VM_DIR && bash -se -- $profile" <<'VM_DEPLOY'
+profile=$1
+target="$HOME/.local/glaze-m4/bin"
+binaries=(
+    "target/$profile/glaze-compositor"
+    "target/$profile/glaze-toplevel-ctl"
+    "target/$profile/glaze-session"
+    "target/$profile/glaze-service"
+    "target/$profile/glaze"
+    "apps/glaze-shell/target/$profile/glaze-shell"
+    "apps/glaze-settings/target/$profile/glaze-settings"
+)
+for binary in "${binaries[@]}"; do
+    if [[ ! -x "$binary" ]]; then
+        printf '[vm] Missing %s/%s. Build the %s profile with scripts/vm/m4-build.sh first.\n' "$PWD" "$binary" "$profile" >&2
+        exit 1
+    fi
+done
+mkdir -p "$target"
+install -m 755 -- "${binaries[@]}" "$target/"
+printf '[vm] Deployed %s build from %s to %s\n' "$profile" "$PWD" "$target"
+VM_DEPLOY

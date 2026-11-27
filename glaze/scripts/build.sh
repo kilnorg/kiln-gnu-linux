@@ -54,7 +54,7 @@ command -v cargo >/dev/null 2>&1 || die "cargo not found. Run scripts/bootstrap-
 cd "$ROOT"
 
 log "building portable workspace ($ROOT) ${PROFILE_FLAG:-(debug)}"
-cargo build ${PROFILE_FLAG:+$PROFILE_FLAG} --workspace
+cargo build --locked ${PROFILE_FLAG:+$PROFILE_FLAG} --workspace
 
 if [[ "$WORKSPACE_ONLY" -eq 1 ]]; then
     log "skipping GTK apps (--workspace-only)"
@@ -80,7 +80,7 @@ fi
 for manifest in "${app_manifests[@]}"; do
     app_dir="$(dirname "$manifest")"
     log "building app: $(basename "$app_dir")"
-    cargo build ${PROFILE_FLAG:+$PROFILE_FLAG} --manifest-path "$manifest"
+    cargo build --locked ${PROFILE_FLAG:+$PROFILE_FLAG} --manifest-path "$manifest"
 done
 
 log "build complete."

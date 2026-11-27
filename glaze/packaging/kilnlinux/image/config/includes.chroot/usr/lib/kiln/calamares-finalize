@@ -26,10 +26,7 @@ fi
 if [ ! -s /etc/hostname ]; then echo kiln > /etc/hostname; fi
 grep -q "127.0.1.1" /etc/hosts 2>/dev/null || printf '127.0.1.1\t%s\n' "$(cat /etc/hostname)" >> /etc/hosts
 
-# 4. Branding: keep Kiln in os-release/issue even if base-files was touched.
-if [ -f /etc/os-release ]; then
-  sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Kiln GNU\/Linux"/; s/^NAME=.*/NAME="Kiln GNU\/Linux"/' /etc/os-release
-fi
+# 4. The kiln-base package owns os-release. Set the installed login banner.
 printf 'Kiln GNU/Linux \\n \\l\n\n' > /etc/issue
 
 # 5. The new user: sudo, and the Glaze session on tty1 login (skel .bash_profile execs glaze-session).

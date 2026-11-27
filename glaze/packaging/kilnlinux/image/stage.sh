@@ -11,6 +11,10 @@ GLAZE_SRC="${GLAZE_PREFIX:-$HOME/.local}"       # deployed Glaze binaries (sync-
 GLAZE_REPO="${GLAZE_REPO:-$HOME/glaze-comp}"    # synced repo checkout (themes, assets, sway.conf)
 mkdir -p "$INC/usr/local" "$INC/usr/share/plymouth/themes" "$INC/etc/skel/.config/glaze"
 
+echo "== Kiln base defaults"
+mkdir -p "$INC/usr/share/kiln"
+dpkg-deb --root-owner-group --build "$HERE/../base" "$INC/usr/share/kiln/kiln-base.deb"
+
 echo "== Kiln apps: all of $LOCAL_SRC (build-all.sh installs only Kiln apps there; ~26 MB)"
 rsync -a --exclude 'bin/fede-*' --exclude 'include' --exclude '*.la' --exclude 'share/man' "$LOCAL_SRC/" "$INC/usr/local/"
 

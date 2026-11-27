@@ -5,8 +5,10 @@ Status: **recipe written, not yet built or booted.** Do not run until the lead s
 ## What it produces
 `kiln-gnulinux-arm64.iso`: a bootable UEFI arm64 live image of Kiln GNU/Linux (Debian 13 base) with the preinstalled apps from
 `config/package-lists/kiln.list.chroot` (same list as `../provision/packages.list` plus live/boot basics), regular Firefox from
-Mozilla's repo (hook 0100, key fingerprint verified), Flathub configured, Kiln branding (no "Debian" in `os-release`/fastfetch),
-and the Kiln fastfetch logo.
+Mozilla's repo (hook 0100, key fingerprint verified), Flathub configured, the
+Kiln fastfetch logo, and the `kiln-base` package. The package owns the Kiln
+release identity and Glaze portal defaults. Debian 13 remains the source of
+system packages and security updates. See [ADR-0008](../../../docs/adr/ADR-0008-kiln-base-package.md).
 
 ## Build (on the VM)
 ```bash
@@ -32,11 +34,11 @@ The slim variant fits the VM now; the full ISO needs more disk (grow the qcow2 o
 ## Layout
 - `auto/config`: live-build options (trixie, arm64, grub-efi, iso-hybrid, username `glaze`).
 - `config/package-lists/`: `kiln.list.chroot` (base apps, live bits, Glaze runtime), `kiln-extra.list.chroot` (heavy apps, dropped by `--slim`).
-- `config/hooks/normal/`: 0100 Firefox from Mozilla's repo, 0200 branding + Flathub, 0300 finish Kiln apps/Glaze + Plymouth theme,
+- `config/hooks/normal/`: 0100 Firefox from Mozilla's repo, 0200 installs `kiln-base` and configures Flathub, 0300 finishes Kiln apps/Glaze + Plymouth theme,
   0400 Calamares checks (modules present, YAML parses, `calamares -d` dry parse) and enables the live install hint.
 - `arch/<arch>.list`: per-architecture packages (kernel, GRUB: `grub-efi-arm64`, or `grub-efi-amd64` + `grub-pc-bin`); `auto/config`
   copies the one for `KILN_ARCH` to `config/package-lists/arch.list.chroot`. `config/bootloaders/`: the three amd64/arm64 boot entries.
-- `config/includes.chroot/`: fastfetch, mimeapps, Qt theme env, tty1 autologin drop-in, `/etc/skel/.bash_profile` (starts the Glaze session on tty1). `stage.sh` adds `usr/local` (Kiln apps + Glaze), Plymouth theme and sway.conf.
+- `config/includes.chroot/`: fastfetch, mimeapps, Qt theme env, tty1 autologin drop-in, `/etc/skel/.bash_profile` (starts the Glaze session on tty1). `stage.sh` builds the base package from `../base/` and stages the Kiln apps, Glaze, Plymouth theme and sway.conf.
 
 ## Known gaps
 - No `.deb` for Glaze or the Kiln apps: they travel as staged files under `/usr/local` (see `../../kiln-apps/PACKAGING-TODO.md`).

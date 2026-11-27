@@ -19,7 +19,9 @@ use glaze_wm::{LayoutScope, ModeRequest, Rect};
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::gles::GlesTexture;
 use smithay::backend::renderer::ContextId;
-use smithay::desktop::{layer_map_for_output, PopupManager, Space, Window, WindowSurfaceType};
+use smithay::desktop::{
+    layer_map_for_output, PopupGrab, PopupManager, Space, Window, WindowSurfaceType,
+};
 use smithay::input::keyboard::XkbConfig;
 use smithay::input::pointer::{CursorImageStatus, PointerHandle};
 use smithay::input::{Seat, SeatState};
@@ -186,6 +188,14 @@ pub struct Options {
     pub size: Option<(i32, i32)>,
 }
 
+/// Cached Alt+Tab switcher card: `(rows, selected_index, buffer, (width, height))`.
+pub type SwitcherCard = (
+    Vec<crate::frame::SwitcherRow>,
+    usize,
+    MemoryRenderBuffer,
+    (i32, i32),
+);
+
 pub struct State {
     pub display_handle: DisplayHandle,
     pub loop_handle: LoopHandle<'static, State>,
@@ -225,6 +235,7 @@ pub struct State {
     pub lock_surfaces: Vec<(Output, smithay::wayland::session_lock::LockSurface)>,
     pub last_locker_spawn: Option<Instant>,
     pub popups: PopupManager,
+    pub popup_grab: Option<PopupGrab<Self>>,
 
     pub seat: Seat<Self>,
     pub pointer: PointerHandle<Self>,
@@ -309,12 +320,7 @@ pub struct State {
     /// restore animate to/from them.
     pub minimize_rects: std::collections::HashMap<String, Rect>,
     /// Alt+Tab switcher card (painted when its content changes).
-    pub switcher: Option<(
-        Vec<crate::frame::SwitcherRow>,
-        usize,
-        MemoryRenderBuffer,
-        (i32, i32),
-    )>,
+    pub switcher: Option<SwitcherCard>,
 }
 
 /// The paper sheet that shows where a dragged window will snap.
@@ -450,6 +456,7 @@ impl State {
             lock_surfaces: Vec::new(),
             last_locker_spawn: None,
             popups: PopupManager::default(),
+            popup_grab: None,
             seat,
             pointer,
             cursor_status: CursorImageStatus::default_named(),
@@ -1219,7 +1226,34 @@ impl State {
             return false;
         }
         self.apply_layout(true);
+        self.restore_window_keyboard_focus();
         true
+    }
+
+    pub(crate) fn restore_window_keyboard_focus(&mut self) {
+        let keyboard = self.seat.get_keyboard().expect("keyboard");
+        let current = keyboard.current_focus();
+        let exclusive = current.as_ref().is_some_and(|surface| {
+            self.outputs.iter().any(|output| {
+                layer_map_for_output(output)
+                    .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
+                    .is_some_and(|layer| {
+                        layer.cached_state().keyboard_interactivity
+                            == smithay::wayland::shell::wlr_layer::KeyboardInteractivity::Exclusive
+                    })
+            })
+        });
+        if self.locked || exclusive {
+            return;
+        }
+        let surface = self
+            .wm
+            .focused()
+            .and_then(|id| self.entry_for_id(id))
+            .and_then(|index| self.windows[index].wl_surface());
+        if current != surface {
+            keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+        }
     }
 
     pub fn minimize_window(&mut self, id: &str) -> bool {

@@ -256,6 +256,7 @@ pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
         match section {
             PanelSection::Start => {
                 let b = start_button(ctx, pcfg, vertical);
+                let open_search = launcher::attach(&b, ctx, pcfg.position);
                 if vertical {
                     b.set_margin_top(pad + 2);
                     b.set_halign(gtk4::Align::Center);
@@ -269,11 +270,7 @@ pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
                 let bar = pcfg.style == glaze_common::config::PanelStyle::ClassicBar;
                 if bar && pcfg.show_search && !vertical {
                     let sb = bar_icon_button(ctx, "search", Glyph::Search, "Search apps");
-                    let start = b.clone();
-                    sb.connect_clicked(move |_| {
-                        // Opens Start; typing goes straight to its search.
-                        start.emit_clicked();
-                    });
+                    sb.connect_clicked(move |_| open_search());
                     row.append(&sb);
                 }
                 if bar && pcfg.show_task_view && !vertical {
@@ -441,7 +438,6 @@ fn start_button(ctx: &Ctx, pcfg: &PanelConfig, vertical: bool) -> gtk4::Button {
         // Classic bar: icon only, full height.
         button.set_valign(gtk4::Align::Fill);
         button.set_child(Some(&start_mark(ctx, 20)));
-        launcher::attach(&button, ctx, pcfg.position);
         return button;
     }
     let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -465,7 +461,6 @@ fn start_button(ctx: &Ctx, pcfg: &PanelConfig, vertical: bool) -> gtk4::Button {
         inner.append(&label);
     }
     button.set_child(Some(&inner));
-    launcher::attach(&button, ctx, pcfg.position);
     button
 }
 

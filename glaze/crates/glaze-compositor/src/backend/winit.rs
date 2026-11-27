@@ -76,10 +76,10 @@ pub fn init(state: &mut State, size: (i32, i32)) -> io::Result<()> {
         renderer = "gles",
         "winit backend ready"
     );
-    state.backend = Some(BackendData::Winit(WinitData {
+    state.backend = Some(BackendData::Winit(Box::new(WinitData {
         backend,
         damage_tracker,
-    }));
+    })));
     state.update_work_area();
 
     state
