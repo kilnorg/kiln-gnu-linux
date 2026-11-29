@@ -27,7 +27,12 @@ impl SessionPlan {
         let sid = session_id.unwrap_or_else(|| format!("glaze-{}", std::process::id()));
 
         // Session identity — consumed by portals, systemd and app toolkits.
-        vars.insert("XDG_CURRENT_DESKTOP".into(), "Glaze".into());
+        let desktop = if backend == "sway" {
+            "Glaze-Sway:Glaze"
+        } else {
+            "Glaze"
+        };
+        vars.insert("XDG_CURRENT_DESKTOP".into(), desktop.into());
         vars.insert("XDG_SESSION_DESKTOP".into(), "glaze".into());
         vars.insert("XDG_SESSION_TYPE".into(), "wayland".into());
         vars.insert("XDG_SESSION_CLASS".into(), "user".into());
@@ -314,6 +319,15 @@ fn update_activation_environment(env: &[(String, String)]) {
                     "[glaze-session] activation environment updated: {}",
                     args[1..].join(" ")
                 );
+                // Start after importing the display so the first app does not
+                // have to wait for the portal. This also retries any request
+                // made before the graphical session was ready.
+                let _ = Command::new("systemctl")
+                    .args(["--user", "--no-block", "start", "xdg-desktop-portal.service"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
                 return;
             }
             Ok(Some(status)) => {
@@ -516,7 +530,10 @@ impl Supervisor {
                             ),
                         }
                     }
-                    if spec.provides_wayland && self.update_activation_env {
+                    if spec.provides_wayland
+                        && self.update_activation_env
+                        && self.env.iter().any(|(key, _)| key == "WAYLAND_DISPLAY")
+                    {
                         update_activation_environment(&self.env);
                     }
                     self.running.push(Running {
@@ -695,7 +712,10 @@ mod tests {
         assert!(before.contains("wayland-1"));
         // Nothing recreated: times out.
         std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(wait_for_new_socket(&dir, &before, Duration::from_millis(150), || false), None);
+        assert_eq!(
+            wait_for_new_socket(&dir, &before, Duration::from_millis(150), || false),
+            None
+        );
         let path = stale.clone();
         let t = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
@@ -710,7 +730,7 @@ mod tests {
 
     #[test]
     fn plan_sets_wayland_session_identity() {
-        let plan = SessionPlan::build(Some("glaze-test-1".into()), "sway");
+        let plan = SessionPlan::build(Some("glaze-test-1".into()), "glaze");
         assert_eq!(plan.vars.get("XDG_CURRENT_DESKTOP").unwrap(), "Glaze");
         assert_eq!(plan.vars.get("XDG_SESSION_TYPE").unwrap(), "wayland");
         assert_eq!(plan.vars.get("XDG_SESSION_DESKTOP").unwrap(), "glaze");
@@ -733,7 +753,7 @@ mod tests {
     fn export_shell_contains_key_values() {
         let plan = SessionPlan::build(Some("s".to_string()), "sway");
         let s = plan.to_export_shell();
-        assert!(s.contains("export XDG_CURRENT_DESKTOP='Glaze'"));
+        assert!(s.contains("export XDG_CURRENT_DESKTOP='Glaze-Sway:Glaze'"));
     }
 
     #[test]

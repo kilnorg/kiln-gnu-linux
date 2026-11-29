@@ -21,8 +21,8 @@ use smithay::desktop::Window;
 use crate::state::{GhostSurface, State};
 
 pub enum BackendData {
-    Winit(winit::WinitData),
-    Udev(udev::UdevData),
+    Winit(Box<winit::WinitData>),
+    Udev(Box<udev::UdevData>),
 }
 
 impl BackendData {
@@ -33,6 +33,21 @@ impl BackendData {
             }
             BackendData::Udev(data) => match data.renderer() {
                 Some(r) => crate::render::capture_window(r, window),
+                None => Vec::new(),
+            },
+        }
+    }
+
+    pub fn capture_surface(
+        &mut self,
+        surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
+    ) -> Vec<GhostSurface> {
+        match self {
+            BackendData::Winit(data) => {
+                crate::render::capture_surface(data.backend.renderer(), surface)
+            }
+            BackendData::Udev(data) => match data.renderer() {
+                Some(r) => crate::render::capture_surface(r, surface),
                 None => Vec::new(),
             },
         }

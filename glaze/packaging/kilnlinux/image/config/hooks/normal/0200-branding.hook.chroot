@@ -1,7 +1,8 @@
 #!/bin/sh
-# Kiln GNU/Linux branding: os-release name without the word Debian, login banner, Flathub remote, default user setup.
+# Install the Kiln base package, login banner, hostname and Flathub remote.
 set -e
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Kiln GNU\/Linux"/; s/^NAME=.*/NAME="Kiln GNU\/Linux"/' /etc/os-release
+dpkg -i /usr/share/kiln/kiln-base.deb
+rm /usr/share/kiln/kiln-base.deb
 printf 'Kiln GNU/Linux \\n \\l\n\n' > /etc/issue
 echo "Kiln GNU/Linux" > /etc/issue.net
 echo kiln > /etc/hostname

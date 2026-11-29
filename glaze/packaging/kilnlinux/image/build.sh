@@ -27,6 +27,10 @@ if [ "$free_gb" -lt "$min_free_gb" ]; then
   echo "only ${free_gb} GB free, need ${min_free_gb} GB for this variant (try --slim, or free space)" >&2; exit 1
 fi
 command -v lb >/dev/null || { echo "live-build missing: apt install live-build" >&2; exit 1; }
+[ -f "$HERE/config/includes.chroot/usr/share/kiln/kiln-base.deb" ] || {
+  echo "kiln-base.deb has not been staged. Run $HERE/stage.sh first." >&2
+  exit 1
+}
 
 cleanup() { [ "$KEEP" = 1 ] || { (cd "$WORK" 2>/dev/null && $SUDO lb clean --purge >/dev/null 2>&1) || true; cd "$HOME"; $SUDO rm -rf "$WORK"; }; }
 trap cleanup EXIT

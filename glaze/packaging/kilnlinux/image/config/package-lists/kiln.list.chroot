@@ -33,6 +33,7 @@ xdg-desktop-portal-gtk
 xdg-desktop-portal-wlr
 xdg-user-dirs
 mate-polkit
+pkexec
 dbus-user-session
 # --- screenshots, clipboard ---
 grim
@@ -45,9 +46,20 @@ fonts-noto-color-emoji
 fonts-liberation2
 fonts-firacode
 fonts-cantarell
-# --- printing ---
+# --- printing (driverless IPP Everywhere / AirPrint) ---
+cups
+cups-browsed
+system-config-printer
 # --- software, dev basics ---
 flatpak
+# --- base defaults (kiln-base recommends) ---
+systemd-zram-generator
+unattended-upgrades
+earlyoom
+fwupd
+command-not-found
+plocate
+rsyslog
 git
 curl
 # --- live system / installer basics ---

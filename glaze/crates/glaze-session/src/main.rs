@@ -122,7 +122,12 @@ fn crash_marker() -> std::path::PathBuf {
 /// A crash marker younger than 10 minutes, with its text.
 fn recent_crash() -> Option<String> {
     let path = crash_marker();
-    let age = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().ok()?;
+    let age = std::fs::metadata(&path)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .ok()?;
     if age > Duration::from_secs(600) {
         return None;
     }
@@ -227,6 +232,10 @@ fn cmd_run(args: &[String]) -> ExitCode {
                 supervisor.extend_env([
                     ("GLAZE_COMPOSITOR_BACKEND".to_string(), backend.clone()),
                     ("GLAZE_COMPOSITOR_SOCKET".to_string(), String::new()),
+                    (
+                        "XDG_CURRENT_DESKTOP".to_string(),
+                        plan.vars["XDG_CURRENT_DESKTOP"].clone(),
+                    ),
                 ]);
             }
         }
@@ -248,6 +257,16 @@ fn cmd_run(args: &[String]) -> ExitCode {
     let mut components = default_components_with(&backend, sway_config.as_deref());
     if compositor_up {
         components.retain(|c| c.name != "glaze-compositor");
+    }
+    let agent = "/usr/libexec/polkit-mate-authentication-agent-1";
+    if !nested && std::path::Path::new(agent).is_file() {
+        // Start after the display and before the shell so the Store and
+        // installer can request administrator access through PolicyKit.
+        let before_shell = components.iter().position(|c| c.name == "glaze-shell").unwrap();
+        components.insert(
+            before_shell,
+            glaze_session::Component::new("polkit-agent", agent).no_respawn(),
+        );
     }
     if nested {
         // Ensure the compositor is asked to run nested when the backend
@@ -276,7 +295,11 @@ fn cmd_run(args: &[String]) -> ExitCode {
     install_signal_handlers();
 
     println!("glaze-session: session started (id {})", plan.session_id);
-    let compositor_name = if backend == "glaze" { "glaze-compositor" } else { "sway" };
+    let compositor_name = if backend == "glaze" {
+        "glaze-compositor"
+    } else {
+        "sway"
+    };
     while !shutdown_requested() && supervisor.any_running() {
         let events = supervisor.poll();
         let mut compositor_gone = false;
@@ -357,7 +380,10 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     for dir in glaze_common::paths::migrate_legacy_dirs() {
-        eprintln!("[glaze-session] migrated legacy FeDe settings into {}", dir.display());
+        eprintln!(
+            "[glaze-session] migrated legacy FeDe settings into {}",
+            dir.display()
+        );
     }
     match args[0].as_str() {
         "env" => cmd_env(&args[1..]),

@@ -18,15 +18,15 @@
 //!                  └── SwayBackend             (portable tree parser + unix socket transport)
 //! ```
 
-pub mod glaze;
 pub mod foreign_toplevel;
+pub mod glaze;
 pub mod sway;
 
 #[cfg(unix)]
 mod sway_transport;
 
-pub use glaze::GlazeBackend;
 pub use foreign_toplevel::{ForeignToplevelBackend, HandleId, ToplevelEvent, ToplevelRegistry};
+pub use glaze::GlazeBackend;
 pub use sway::{SwayBackend, SwaySnapshot};
 
 /// Event payload parsing is portable; re-exported for tests and callers.
@@ -152,8 +152,13 @@ pub trait Backend: Send {
     /// Where each window's taskbar button is: `(window id, x, y, w, h)`
     /// relative to the panel's layer surface. Minimise/restore animations
     /// use it. Backends without animations ignore it.
-    fn set_minimize_rects(&self, _rects: &[(String, i32, i32, i32, i32)]) -> Result<(), BackendError> {
-        Err(BackendError::Unsupported("this backend has no minimise targets"))
+    fn set_minimize_rects(
+        &self,
+        _rects: &[(String, i32, i32, i32, i32)],
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Unsupported(
+            "this backend has no minimise targets",
+        ))
     }
 
     /// Open a change-event stream (window/workspace changes). Callers poll

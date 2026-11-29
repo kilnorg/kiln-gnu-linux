@@ -270,8 +270,11 @@ mod tests {
 
     #[test]
     fn the_plan_respects_the_cap_and_order() {
-        let stored =
-            RunningApps::new(["glaze-settings", "org.gnome.Terminal", "org.mozilla.firefox"]);
+        let stored = RunningApps::new([
+            "glaze-settings",
+            "org.gnome.Terminal",
+            "org.mozilla.firefox",
+        ]);
         let plan = restore_plan(&stored, &registry(), 2);
         assert_eq!(plan, vec!["glaze-settings", "org.gnome.Terminal"]);
 

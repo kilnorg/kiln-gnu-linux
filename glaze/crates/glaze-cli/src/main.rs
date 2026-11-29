@@ -155,9 +155,9 @@ fn cmd_search(query: &str, limit: usize) -> Result<(), Failure> {
 
 fn cmd_launch(id: &str) -> Result<(), Failure> {
     let reg = discover();
-    let app = reg
-        .get(id)
-        .ok_or_else(|| Failure::user(format!("no application with id {id:?} (see `glaze apps`)")))?;
+    let app = reg.get(id).ok_or_else(|| {
+        Failure::user(format!("no application with id {id:?} (see `glaze apps`)"))
+    })?;
     let argv = glaze_service::launch::build_command(app)
         .map_err(|e| Failure::user(format!("cannot build command for {id:?}: {e}")))?;
     println!("argv: {}", output::to_line_json(&argv));
@@ -169,9 +169,9 @@ fn cmd_launch(id: &str) -> Result<(), Failure> {
 
 fn cmd_exec_line(id: &str) -> Result<(), Failure> {
     let reg = discover();
-    let app = reg
-        .get(id)
-        .ok_or_else(|| Failure::user(format!("no application with id {id:?} (see `glaze apps`)")))?;
+    let app = reg.get(id).ok_or_else(|| {
+        Failure::user(format!("no application with id {id:?} (see `glaze apps`)"))
+    })?;
     let argv = glaze_service::launch::build_command(app)
         .map_err(|e| Failure::user(format!("cannot build command for {id:?}: {e}")))?;
     println!("{}", output::to_pretty_json(&argv));

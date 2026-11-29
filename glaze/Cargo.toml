@@ -21,6 +21,7 @@ members = [
     "crates/glaze-wm",
     "crates/glaze-power",
     "crates/glaze-design",
+    "crates/kiln-care",
 ]
 exclude = ["apps/glaze-shell", "apps/glaze-settings"]
 
@@ -29,7 +30,6 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["Glaze contributors"]
-repository = "https://example.invalid/glaze"
 
 [workspace.dependencies]
 glaze-common = { path = "crates/glaze-common" }

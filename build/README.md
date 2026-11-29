@@ -2,10 +2,13 @@
 
 Result: `kiln-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs (Secure Boot must be off).
 Debian 13 base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
+Both variants install `kiln-base` as part of the image build. It provides the
+Kiln GNU/Linux 26.11 system identity and desktop portal defaults. The Debian `trixie` and
+`trixie-security` APT sources continue to supply distribution updates.
+Run `kiln-care check` from the desktop terminal to look for package
+configuration errors, low free space and oversized system logs.
 
-**Status: written but never run end to end.** The amd64 recipe was only checked with `lb config` (dry run) and `bash -n`;
-the Docker image, the Rust/app compile on amd64, the ISO build and the boot on real hardware are untested (see the end).
-Expect to have to fix things; the log tells you what (`out/lb-build.log` for stage 2, the console for stage 1).
+**Status.** The amd64 ISO is awaiting its first full build and boot test. On 2026-11-23 the builder dependencies, Debian source build dependencies, and full image package list all resolved in an amd64 Debian 13 container. The build log is saved in `out/lb-build.log` once live-build starts.
 
 Variants: full (default, about 2.5-3 GB: LibreOffice, GIMP, Inkscape, VLC, Thunderbird, Firefox...) or `--slim` (about 1.3 GB, no heavy apps).
 
@@ -23,7 +26,7 @@ One-off: install Docker Desktop, enable **Use the WSL 2 based engine** (Settings
 (`%UserProfile%\.wslconfig`: `[wsl2]` / `memory=8GB`). Install Git for Windows.
 ```powershell
 git config --global core.autocrlf false
-git clone -b beta https://github.com/achillesorg/kiln-gnu-linux.git
+git clone -b beta https://github.com/kilnorg/kiln-gnu-linux.git
 cd kiln-gnu-linux
 docker build --platform linux/amd64 -t kiln-builder build/x86
 New-Item -ItemType Directory -Force out | Out-Null
@@ -41,7 +44,7 @@ Reset caches: `docker volume rm kiln-work kiln-cargo-registry kiln-cargo-git`. T
 ```bash
 sudo apt install -y docker.io git            # on WSL2 you can instead use Docker Desktop's WSL integration
 sudo usermod -aG docker "$USER" && newgrp docker
-git clone -b beta https://github.com/achillesorg/kiln-gnu-linux.git
+git clone -b beta https://github.com/kilnorg/kiln-gnu-linux.git
 cd kiln-gnu-linux
 build/x86/build-iso.sh            # add --slim for the small image
 sha256sum -c out/kiln-gnulinux-amd64.iso.sha256
@@ -63,16 +66,28 @@ Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian 13 amd64
 - Graphics: Intel and AMD (Mesa) and NVIDIA through the open **nouveau** driver only. The proprietary NVIDIA driver is **not supported** in this image.
 - Wi-Fi/Bluetooth firmware for Intel, Realtek, Atheros, Broadcom (brcm80211) is included; other chips (e.g. Broadcom wl, some MediaTek) may not work.
 - Login is automatic as user `glaze`. `sudo` is available (live-config default password `live`).
-- What to expect: Glaze taskbar with the Start button, Kiln Files, Terminal, Text, Viewer, Calculator, Monitor and Store, Firefox. Nothing is installed to disk (no installer yet).
+- What to expect: Glaze taskbar with the Start button, Kiln Files, Terminal, Text, Viewer, Calculator, Monitor and Store, Firefox. Nothing is installed to disk unless you run **Install Kiln GNU/Linux** (see Installer).
 - Reporting problems: say the PC model, CPU/GPU, BIOS or UEFI, which boot entry, and what happened. From the live desktop open Kiln Terminal and collect:
   `sudo dmesg > ~/dmesg.txt; lspci -nnk > ~/lspci.txt; cat ~/session.log > ~/glaze-session.txt; sudo journalctl -b > ~/journal.txt`
   then copy them to a second USB stick, or take phone photos of the screen if the desktop never starts. For a black screen, switch to a text console with Ctrl+Alt+F2 and run the same commands.
 
-## What is (not) verified
-Verified here: `bash -n` on all scripts, the workflow YAML parses, `lb config` for `--architectures amd64` with the Kiln recipe in a Debian 13 arm64 VM
-(bootloaders `syslinux grub-efi`, per-arch package list generated, custom boot menu files picked up), the apt package names of the amd64 list and the Dockerfile exist in Debian 13 (checked on arm64; the amd64-only ones, e.g. `grub-pc-bin`, `grub-efi-amd64-bin`, `amd64-microcode`, `intel-microcode`, `intel-media-va-driver`, could not be checked there).
-**Not verified:** `docker build` of the builder, the amd64 compile of Glaze and the Kiln apps, `lb build` for amd64, the BIOS/UEFI boot menu actually showing the three entries, booting in QEMU (x86 emulation here is far too slow and no amd64 ISO exists yet), booting on real hardware,
-the Glaze DRM compositor on real GPUs, Wi-Fi/firmware, `toram`, and the GitHub Actions run. No `shellcheck` was available.
+## Installer
+The live desktop has **Install Kiln GNU/Linux** (desktop icon and Start menu, System). It runs Calamares as root (`/usr/bin/kiln-install`)
+with Kiln's own settings in `glaze/packaging/kilnlinux/image/config/includes.chroot/etc/calamares` (details in that recipe's README, section Installer).
+- Pages: welcome, location, keyboard, partitions (erase disk or manual; ext4 default, btrfs/xfs, optional full-disk encryption), user, summary.
+- It copies the live system (`/run/live/medium/live/filesystem.squashfs`) to the disk, removes live-boot/live-config and the live user `glaze`,
+  creates your user with `sudo`, sets the hostname `kiln`, installs GRUB (UEFI: `grub-efi-amd64`, id `kiln` plus the fallback `BOOTX64.EFI`;
+  BIOS: `grub-pc`). After the restart log in on the console; Glaze starts by itself (or tick "log in automatically").
+- Same packages on both architectures (`config/package-lists/calamares.list.chroot`); GRUB comes from `arch/amd64.list` / `arch/arm64.list`.
+- Keep a backup: "erase disk" wipes the whole selected disk. Secure Boot must stay off on the installed system as well.
+- **Not verified:** no ISO with the installer has been built or booted, so partitioning, the copy, GRUB on BIOS/UEFI, encryption and the first
+  boot of an installed system are untested.
+
+## Build verification
+
+The amd64 configuration passed `lb config` in the Debian 13 ARM64 VM, which generated the architecture package list and accepted Syslinux and GRUB EFI. APT dry runs in Debian 13 amd64 resolved all explicit Dockerfile packages, the six Debian source build dependencies, and the full live-image package list. The bundled-app script also passed checks that a failed Store build or schema compile stops the build and that preinstalled builder dependencies bypass APT.
+
+Still pending are the complete Docker and ISO builds, the GitHub Actions run, and BIOS and UEFI boot tests. Installer, firmware and real-GPU validation require a built image.
 
 ## Files
 - `build/x86/Dockerfile`: Debian 13 amd64 builder: Rust (rustup stable, Glaze needs 1.92+), GTK4/layer-shell/wayland/xkbcommon/libinput/udev/seat/gbm dev libs, Kiln apps build-deps (via `apt-get build-dep` of the forked packages), live-build, syslinux, grub-efi-amd64-bin, xorriso.

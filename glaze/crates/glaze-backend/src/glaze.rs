@@ -231,12 +231,18 @@ impl Backend for GlazeBackend {
         )
     }
 
-    fn set_minimize_rects(&self, rects: &[(String, i32, i32, i32, i32)]) -> Result<(), BackendError> {
+    fn set_minimize_rects(
+        &self,
+        rects: &[(String, i32, i32, i32, i32)],
+    ) -> Result<(), BackendError> {
         let rects: Vec<Value> = rects
             .iter()
             .map(|(id, x, y, w, h)| json!({"id": id, "x": x, "y": y, "w": w, "h": h}))
             .collect();
-        self.call_ok("set-minimize-rects", json!({ "namespace": "glaze-panel", "rects": rects }))
+        self.call_ok(
+            "set-minimize-rects",
+            json!({ "namespace": "glaze-panel", "rects": rects }),
+        )
     }
 
     fn subscribe(&self) -> Result<Box<dyn EventSource>, BackendError> {
@@ -374,7 +380,9 @@ mod tests {
     #[test]
     fn event_lines() {
         assert_eq!(
-            parse_event_line(r#"{"kind":"event","scope":"window","change":"new","id":"glaze-toplevel-2"}"#),
+            parse_event_line(
+                r#"{"kind":"event","scope":"window","change":"new","id":"glaze-toplevel-2"}"#
+            ),
             Some(BackendEvent::Window {
                 change: "new".into(),
                 id: Some("glaze-toplevel-2".into())

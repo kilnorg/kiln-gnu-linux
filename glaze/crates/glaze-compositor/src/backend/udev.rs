@@ -37,30 +37,28 @@ use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::texture::{TextureRenderBuffer, TextureRenderElement};
 use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Bind, Offscreen};
-use smithay::utils::Rectangle;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{self, UdevBackend, UdevEvent};
+use smithay::backend::SwapBuffersError;
 use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
 use smithay::reexports::drm::control::{connector, crtc, Device as ControlDevice, ModeTypeFlags};
 use smithay::reexports::input::Libinput;
 use smithay::reexports::rustix::fs::OFlags;
+use smithay::utils::Rectangle;
 use smithay::utils::{DeviceFd, Transform};
 use tracing::{error, info, warn};
 
 use crate::backend::BackendData;
 use crate::state::State;
 
-pub type GbmDrmCompositor = DrmCompositor<
-    GbmAllocator<DrmDeviceFd>,
-    GbmFramebufferExporter<DrmDeviceFd>,
-    (),
-    DrmDeviceFd,
->;
+pub type GbmDrmCompositor =
+    DrmCompositor<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
 
 /// Formats tried for the primary plane, in order.
 const COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Argb8888, Fourcc::Xrgb8888];
 const STATS_EVERY: Duration = Duration::from_secs(5);
+const FLIP_RETRY_DELAY: Duration = Duration::from_millis(100);
 
 /// The offscreen composition target of one output.
 pub struct OffscreenTarget {
@@ -82,6 +80,8 @@ pub struct OutputSurface {
     pub dirty: bool,
     /// A frame-callback timer is armed (after an empty render).
     pub idle_timer: bool,
+    /// Earliest retry after a temporary DRM submission failure.
+    pub flip_retry_at: Option<Instant>,
     pub refresh: Duration,
     pub last_vblank: Option<Instant>,
 }
@@ -137,9 +137,8 @@ pub fn init(state: &mut State) -> io::Result<()> {
     let udev_backend =
         UdevBackend::new(&seat_name).map_err(|e| io::Error::other(format!("udev: {e}")))?;
 
-    let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(
-        session.clone().into(),
-    );
+    let mut libinput =
+        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
     libinput
         .udev_assign_seat(&seat_name)
         .map_err(|()| io::Error::other("libinput: udev_assign_seat failed"))?;
@@ -151,13 +150,13 @@ pub fn init(state: &mut State) -> io::Result<()> {
         })
         .map_err(|e| io::Error::other(format!("libinput source: {e}")))?;
 
-    state.backend = Some(BackendData::Udev(UdevData {
+    state.backend = Some(BackendData::Udev(Box::new(UdevData {
         session,
         primary,
         gpu: None,
         libinput,
         vblank_stats: Default::default(),
-    }));
+    })));
     state.software_cursor = true;
 
     state
@@ -195,11 +194,9 @@ pub fn init(state: &mut State) -> io::Result<()> {
                 }
             }
             UdevEvent::Changed { device_id } => {
-                if udev_data(state).is_some_and(|d| {
-                    d.gpu
-                        .as_ref()
-                        .is_some_and(|g| g.node.dev_id() == device_id)
-                }) {
+                if udev_data(state)
+                    .is_some_and(|d| d.gpu.as_ref().is_some_and(|g| g.node.dev_id() == device_id))
+                {
                     info!("udev: GPU changed, rescanning connectors");
                     scan_connectors(state);
                 }
@@ -254,9 +251,11 @@ fn device_added(state: &mut State, device_id: DevT, path: &Path) -> io::Result<(
         .map_err(|e| io::Error::other(format!("EGL on GBM: {e}")))?;
     let ctx = EGLContext::new(&egl).map_err(|e| io::Error::other(format!("EGL context: {e}")))?;
     // SAFETY: the context is current only on this thread.
-    let renderer =
+    let mut renderer =
         unsafe { GlesRenderer::new(ctx) }.map_err(|e| io::Error::other(format!("GLES: {e}")))?;
     info!(%node, "GPU ready: GBM + EGL + GLES");
+    let gl_name = crate::render::gl_renderer_name(&mut renderer);
+    state.set_renderer(&gl_name);
 
     let token = state
         .loop_handle
@@ -313,7 +312,9 @@ fn remove_output(state: &mut State, output: &Output) {
 
 /// Pick the mode: `GLAZE_OUTPUT_MODE=WxH[@Hz]` if offered, else the preferred
 /// mode, else the first.
-fn pick_mode(modes: &[smithay::reexports::drm::control::Mode]) -> Option<smithay::reexports::drm::control::Mode> {
+fn pick_mode(
+    modes: &[smithay::reexports::drm::control::Mode],
+) -> Option<smithay::reexports::drm::control::Mode> {
     if let Ok(want) = std::env::var("GLAZE_OUTPUT_MODE") {
         let (size, hz) = want.split_once('@').unwrap_or((want.as_str(), ""));
         if let Some((w, h)) = size.split_once('x') {
@@ -325,7 +326,10 @@ fn pick_mode(modes: &[smithay::reexports::drm::control::Mode]) -> Option<smithay
             {
                 return Some(*m);
             }
-            warn!(want, "GLAZE_OUTPUT_MODE not offered by the connector; using the preferred mode");
+            warn!(
+                want,
+                "GLAZE_OUTPUT_MODE not offered by the connector; using the preferred mode"
+            );
         }
     }
     modes
@@ -482,6 +486,7 @@ pub fn scan_connectors(state: &mut State) {
                     pending: false,
                     dirty: true,
                     idle_timer: false,
+                    flip_retry_at: None,
                     refresh: Duration::from_secs_f64(1.0 / f64::from(hz)),
                     last_vblank: None,
                 },
@@ -522,6 +527,7 @@ fn pause(state: &mut State) {
         gpu.drm.pause();
         for s in gpu.surfaces.values_mut() {
             s.pending = false;
+            s.last_vblank = None;
         }
     }
 }
@@ -544,6 +550,7 @@ fn resume(state: &mut State) {
             }
             s.pending = false;
             s.dirty = true;
+            s.flip_retry_at = None;
         }
     }
     // Connectors may have changed while we were away.
@@ -562,6 +569,9 @@ fn on_vblank(state: &mut State, crtc: crtc::Handle) {
     let Some(s) = gpu.surfaces.get_mut(&crtc) else {
         return;
     };
+    if !s.pending {
+        return;
+    }
     if let Err(e) = s.compositor.frame_submitted() {
         warn!(?e, "frame_submitted");
     }
@@ -584,6 +594,7 @@ pub fn render_pending(state: &mut State) {
     let animating = state.animating();
     let mark_all = std::mem::take(&mut state.needs_redraw) || animating;
     let active = udev_data(state).is_some_and(|d| d.session.is_active());
+    let now = Instant::now();
     let crtcs: Vec<crtc::Handle> = {
         let Some(data) = udev_data_mut(state) else {
             return;
@@ -601,7 +612,7 @@ pub fn render_pending(state: &mut State) {
         }
         gpu.surfaces
             .iter()
-            .filter(|(_, s)| s.dirty && !s.pending)
+            .filter(|(_, s)| s.dirty && !s.pending && s.flip_retry_at.is_none_or(|at| at <= now))
             .map(|(c, _)| *c)
             .collect()
     };
@@ -616,6 +627,7 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
         return;
     };
     let mut flipped = false;
+    let mut retry_flip = false;
     let mut output = None;
     let mut refresh = Duration::from_millis(16);
     let t0 = Instant::now();
@@ -660,17 +672,40 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
             }
             match r {
                 Ok(result) => {
-                    if !result.is_empty {
-                        match s.compositor.queue_frame(()) {
+                    if debug_damage() && !result.is_empty {
+                        log_damage(&result, n_elems);
+                    }
+                    if result.is_empty {
+                        s.flip_retry_at = None;
+                        state.empty_renders += 1;
+                    } else {
+                        match s.compositor.queue_frame(()).map_err(SwapBuffersError::from) {
                             Ok(()) => {
                                 s.pending = true;
+                                s.flip_retry_at = None;
                                 flipped = true;
                             }
-                            Err(e) => warn!(?e, "queue_frame failed"),
+                            Err(SwapBuffersError::TemporaryFailure(e)) => {
+                                // DRM can revoke scan-out before libseat delivers PauseSession.
+                                // Keep this output dirty and limit retries if the seat stays active.
+                                if s.flip_retry_at.is_none() {
+                                    info!(?e, output = %s.output.name(), "temporary page flip failure; retry scheduled");
+                                }
+                                s.dirty = true;
+                                s.flip_retry_at = Some(Instant::now() + FLIP_RETRY_DELAY);
+                                retry_flip = true;
+                            }
+                            Err(e) => {
+                                s.flip_retry_at = None;
+                                warn!(?e, "queue_frame failed");
+                            }
                         }
                     }
                 }
-                Err(e) => warn!(?e, "render_frame failed"),
+                Err(e) => {
+                    s.flip_retry_at = None;
+                    warn!(?e, "render_frame failed");
+                }
             }
         }
     }
@@ -680,13 +715,53 @@ fn render_surface(state: &mut State, crtc: crtc::Handle) {
         return;
     };
     if flipped {
+        state.frame_ema_ms = state.frame_ema_ms * 0.85 + ms * 0.15;
         state.frame_stats.push(ms);
         state.frames_total += 1;
         crate::render::send_frames(state, &output, state.now());
+    } else if retry_flip {
+        // Wake the loop even when no input or animations are driving redraws.
+        let _ = state
+            .loop_handle
+            .insert_source(Timer::from_duration(FLIP_RETRY_DELAY), |_, _, _| {
+                TimeoutAction::Drop
+            });
     } else {
         arm_idle_frame_timer(state, crtc, refresh);
     }
     state.after_render(&output);
+}
+
+/// `GLAZE_DEBUG_DAMAGE=1`: log every frame's primary-plane damage (perf
+/// work: tells a full-frame redraw from a small one).
+fn debug_damage() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("GLAZE_DEBUG_DAMAGE").is_ok_and(|v| v == "1"))
+}
+
+fn log_damage<B, F, E>(
+    result: &smithay::backend::drm::compositor::RenderFrameResult<'_, B, F, E>,
+    elements: usize,
+) where
+    B: smithay::backend::allocator::Buffer,
+    F: smithay::backend::drm::Framebuffer,
+{
+    use smithay::backend::drm::compositor::PrimaryPlaneElement;
+    let PrimaryPlaneElement::Swapchain(sc) = &result.primary_element else {
+        info!(elements, "damage: primary plane scanned out directly");
+        return;
+    };
+    let rects: Vec<_> = sc
+        .damage
+        .raw()
+        .next()
+        .map(|r| r.copied().collect())
+        .unwrap_or_default();
+    let area: i64 = rects
+        .iter()
+        .map(|r| i64::from(r.size.w) * i64::from(r.size.h))
+        .sum();
+    info!(elements, rects = rects.len(), area, first = ?rects.first(), "damage");
 }
 
 /// Draw straight into the scan-out buffer (default). `GLAZE_OFFSCREEN=1`
@@ -732,7 +807,11 @@ fn compose_offscreen(
             Some(vec![full]),
         );
         let tracker = OutputDamageTracker::new((size.0, size.1), 1.0, Transform::Normal);
-        info!(width = size.0, height = size.1, "offscreen composition target");
+        info!(
+            width = size.0,
+            height = size.1,
+            "offscreen composition target"
+        );
         s.offscreen = Some(OffscreenTarget {
             texture,
             buffer,
@@ -837,9 +916,14 @@ fn log_stats(state: &mut State) {
             vblank_avg_ms = vb.map(|v| format!("{:.2}", v.1)).unwrap_or_default(),
             vblank_p95_ms = vb.map(|v| format!("{:.2}", v.2)).unwrap_or_default(),
             total = state.frames_total,
+            empty = state.empty_renders,
+            wakeups = state.loop_wakeups,
+            low_power = state.motion.low_power,
             "frame-time (render+queue, CPU wall clock; vblank = flip-to-flip)"
         );
     }
+    state.empty_renders = 0;
+    state.loop_wakeups = 0;
     state.last_stats_log = Instant::now();
 }
 

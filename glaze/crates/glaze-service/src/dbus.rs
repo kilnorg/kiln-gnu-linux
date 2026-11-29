@@ -262,7 +262,9 @@ pub fn spawn_item_listener(state: Arc<Mutex<ServiceState>>, service: String, pat
         let connection = match Connection::session() {
             Ok(connection) => connection,
             Err(error) => {
-                eprintln!("glaze-service: tray listener for {id}: session bus unavailable: {error}");
+                eprintln!(
+                    "glaze-service: tray listener for {id}: session bus unavailable: {error}"
+                );
                 return;
             }
         };
