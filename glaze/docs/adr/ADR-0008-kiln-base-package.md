@@ -47,6 +47,12 @@ config file, so removing the package or overriding the file in `/etc` restores D
   Scan-time randomisation stays off as in Debian, because some drivers break with it.
 - Daily Flatpak app updates: `kiln-flatpak-update.timer` (15 min after boot, then daily, randomised, idle I/O),
   enabled on first install only so an admin's `systemctl disable` survives upgrades.
+- Faster boot: `NetworkManager-wait-online` is disabled (systemd preset and first-install postinst) so boot does
+  not wait for the network; missed `apt-daily` and `apt-daily-upgrade` runs wait 20 minutes after boot instead of
+  firing at login. `fstrim.timer` is enabled for weekly SSD trim.
+- Smaller system: `dpkg.cfg.d/50-kiln-nodoc` stops man pages, info pages and package docs from being installed
+  (copyright files stay). The image hook `0210-kiln-nodoc` removes the docs installed before `kiln-base`.
+  Translations are kept.
 - Firmware updates (`fwupd`, `kiln firmware`), package hints for unknown commands (`command-not-found`) and fast `locate` (`plocate`).
 - `kiln` command: `kiln info` (fastfetch with the Kiln logo), `kiln version`, `kiln update` (APT and Flatpak),
   `kiln swap`, `kiln logs`, `kiln firmware`, `kiln clean` (unused packages, caches, old logs) and `kiln doctor` (disk, failed services, earlyoom,

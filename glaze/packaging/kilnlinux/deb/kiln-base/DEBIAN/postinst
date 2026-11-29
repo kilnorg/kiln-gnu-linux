@@ -4,6 +4,9 @@ case "$1" in
     configure)
         if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
         # enable on first install only, so an admin's "systemctl disable" survives upgrades
-        if [ -z "$2" ]; then systemctl enable kiln-flatpak-update.timer >/dev/null 2>&1 || true; fi
+        if [ -z "$2" ]; then
+            systemctl enable kiln-flatpak-update.timer fstrim.timer >/dev/null 2>&1 || true
+            systemctl disable NetworkManager-wait-online.service >/dev/null 2>&1 || true
+        fi
         ;;
 esac

@@ -1,5 +1,5 @@
 Package: kiln-base
-Version: 26.11-5
+Version: 26.11-6
 Section: admin
 Priority: optional
 Architecture: all
@@ -11,5 +11,5 @@ Description: Kiln GNU/Linux release identity and desktop defaults
  for the Glaze desktop. Adds zram swap, automatic Debian security
  updates, the Flathub remote, early out-of-memory handling, a capped
  journal plus plain-text logs in /var/log, private Wi-Fi MAC addresses,
- daily Flatpak app updates, faster shutdown and the kiln helper
- command.
+ daily Flatpak app updates, faster boot and shutdown, no man pages or
+ docs, and the kiln helper command.
