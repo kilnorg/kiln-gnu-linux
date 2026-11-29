@@ -24,8 +24,10 @@ portal.
 
 The package ships on the image and can be installed on the Debian 13
 development VM. APT continues to use Debian's signed upstream repositories
-for base and security updates. Kiln currently distributes its base package
-through the image build.
+for base and security updates. Kiln packages are also published in the signed
+APT repository `https://kiln.mandrusia.tech/kiln-apt` (source: `kilnorg/kiln-apt`, suite `trixie`, component `main`).
+From 26.11-7, `kiln-base` ships that source (`/etc/apt/sources.list.d/kiln.sources`) and the archive key
+(`/usr/share/keyrings/kiln-archive-keyring.gpg`), so installed systems receive `kiln-base` updates through APT.
 
 ## Base defaults (26.11-2)
 
