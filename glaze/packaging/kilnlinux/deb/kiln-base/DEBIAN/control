@@ -1,10 +1,10 @@
 Package: kiln-base
-Version: 26.11-6
+Version: 26.11-7
 Section: admin
 Priority: optional
 Architecture: all
 Maintainer: Kiln GNU/Linux
-Depends: base-files
+Depends: base-files, ca-certificates
 Recommends: systemd-zram-generator, unattended-upgrades, flatpak, fastfetch, earlyoom, fwupd, command-not-found, plocate, rsyslog
 Description: Kiln GNU/Linux release identity and desktop defaults
  Records the Kiln distribution identity and selects the portal backends
@@ -12,4 +12,4 @@ Description: Kiln GNU/Linux release identity and desktop defaults
  updates, the Flathub remote, early out-of-memory handling, a capped
  journal plus plain-text logs in /var/log, private Wi-Fi MAC addresses,
  daily Flatpak app updates, faster boot and shutdown, no man pages or
- docs, and the kiln helper command.
+ docs, the Kiln APT repository and the kiln helper command.
