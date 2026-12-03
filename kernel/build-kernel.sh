@@ -74,11 +74,19 @@ KREL="${UPVER}-taoci"
 # ---- 2. Debian's amd64 config, from the matching linux-image package
 IMGPKG="$(apt-cache depends linux-image-amd64 2>/dev/null | awk '/Depends: linux-image-[0-9]/{print $2; exit}')"
 [ -n "$IMGPKG" ] || { echo "cannot resolve linux-image-amd64" >&2; exit 1; }
-( cd "$W/dl" && apt-get download -qq "$IMGPKG" )
-dpkg-deb --fsys-tarfile "$(ls "$W"/dl/"${IMGPKG}"_*.deb)" | tar -xO --wildcards './boot/config-*' > .config
-IMGVER="$(dpkg-deb -f "$(ls "$W"/dl/"${IMGPKG}"_*.deb)" Source | sed -n 's/.*(\(.*\))/\1/p')"
-[ -n "$IMGVER" ] || IMGVER="$(dpkg-deb -f "$(ls "$W"/dl/"${IMGPKG}"_*.deb)" Version)"
-[ "$IMGVER" = "$SRCVER" ] || log "note: config taken from $IMGPKG $IMGVER, source is $SRCVER (olddefconfig fills the gap)"
+ABI="${IMGPKG#linux-image-}"
+# the config has moved between packages over time (/boot/config-<abi> in linux-image-*,
+# now /usr/lib/modules/<abi>/config in linux-base-*): look in the image and its <abi> dependencies
+( cd "$W/dl" && apt-get download -qq "$IMGPKG" $(apt-cache depends "$IMGPKG" | awk -v a="$ABI" '/Depends: linux-/ && $2 ~ a"$" {print $2}') )
+found=""
+for d in "$W"/dl/linux-*"${ABI}"_*.deb; do
+  path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -E "^\./(boot/config-${ABI}|usr/lib/modules/${ABI}/config)\$" | head -1)"
+  [ -n "$path" ] || continue
+  dpkg-deb --fsys-tarfile "$d" | tar -xO "$path" > .config; found="$d"; break
+done
+[ -n "$found" ] || { echo "no kernel config found in the $ABI packages" >&2; exit 1; }
+IMGVER="$(dpkg-deb -f "$found" Version)"
+[ "$IMGVER" = "$SRCVER" ] || log "note: config from $(basename "$found") ($IMGVER), source is $SRCVER (olddefconfig fills the gap)"
 rm -rf debian   # Debian's packaging; bindeb-pkg writes its own debian/
 
 # ---- 3. Taoci patches

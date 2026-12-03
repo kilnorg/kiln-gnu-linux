@@ -1,0 +1,57 @@
+# Taoci kernel
+
+`linux-image-taoci` / `linux-headers-taoci`: Debian testing's (forky) linux source, with Debian's
+patches and amd64 config, plus a short Taoci config fragment. Built on the build host in Docker,
+signed in CI, published to the Taoci APT repository.
+
+| Area | Setting |
+|---|---|
+| Responsiveness | `PREEMPT` (full, `PREEMPT_DYNAMIC` kept so `preempt=` still works), `HZ=1000`, EEVDF (mainline scheduler), autogroup |
+| Network | BBR as default congestion control, `fq` as default qdisc |
+| Low RAM | MGLRU on, zram module, zswap built in (zstd, off by default because Taoci swaps to zram) |
+| Runtime side | package `taoci-tuning`: zram (zstd, ram/2 up to 8 GiB), `vm.*` for zram, MGLRU `min_ttl_ms=1000`, dirty-page caps, per-disk I/O scheduler |
+| Drivers | headers package works with DKMS; every build is checked against `nvidia-kernel-dkms` and `broadcom-sta-dkms` from forky and is not published if either fails |
+
+BORE is not applied: it is an out-of-tree patch that would have to be rebased for every Debian
+upload. The scheduler is mainline EEVDF; `patches/series` is where a patch set would go.
+
+## Files
+
+- `config/taoci.config`: the fragment. The build fails if any line does not survive `olddefconfig`.
+- `patches/series`: Taoci patches on top of Debian's (empty for now).
+- `build-kernel.sh`: one build in Docker (`Dockerfile`, `debian:forky`): source, config, `make bindeb-pkg`,
+  metapackages, DKMS check. `--source-version`, `--rev`, `--skip-dkms`.
+- `publish-incoming.sh`: stages a build at `https://iso.taocilinux.org/kernel/<krel>_<pkgver>/` and
+  writes `kernel/latest`.
+- `nightly-kernel.sh`: cron entry. Rebuilds when forky's `linux` version or the fragment/patches change.
+- `mok/gen-mok.sh`: one-time Secure Boot key setup, run by the maintainer on their own machine.
+
+Versions: kernel release `<upstream>-taoci` (`7.3.6-taoci`), package version
+`<upstream>-<Debian revision>+taoci<N>` (`7.3.6-1+taoci1`). N goes up when only Taoci's config changes.
+
+## Signing and publishing
+
+No signing key is on the build host.
+
+1. Modules are signed during the build with a throwaway key made by the kernel build
+   (`certs/signing_key.pem`); its private half is deleted with the container.
+2. The build host publishes the unsigned packages to `iso.taocilinux.org/kernel/`.
+3. `taocilinux/taoci-apt`'s publish workflow (daily and on push) fetches `latest`, checks
+   `SHA256SUMS`, signs `/boot/vmlinuz-*` with the Taoci MOK (`sbsign`, secrets `MOK_KEY`/`MOK_CERT`),
+   repacks the image package and adds everything to the APT repository signed with `APT_SIGNING_KEY`.
+
+## Secure Boot: MOK enrollment
+
+The chain is Microsoft-signed `shim` → Debian-signed GRUB → kernel signed with the Taoci MOK.
+shim only trusts the Taoci kernel after the Taoci certificate (`mok/taoci-mok.der`) is enrolled:
+
+- **Installed system:** the installer runs `mokutil --import` with a one-time password the
+  user chooses. On the next boot, shim's blue MokManager screen asks for it once ("Enroll MOK").
+- **Live ISO with Secure Boot on:** the ISO carries the certificate at `/EFI/taoci/taoci-mok.der`.
+  When shim refuses the kernel, pick "Enroll key from disk" in MokManager and select that file,
+  or turn Secure Boot off for the live session.
+- **DKMS modules (NVIDIA, Broadcom):** Debian's `dkms` signs them with a local key
+  (`/var/lib/dkms/mok.key`) and asks for it to be enrolled the same way. The Taoci kernel trusts
+  enrolled MOK keys for modules (`INTEGRITY_MACHINE_KEYRING`).
+
+Until `mok/gen-mok.sh` has been run, CI skips the kernel with a warning and Secure Boot has to be off.

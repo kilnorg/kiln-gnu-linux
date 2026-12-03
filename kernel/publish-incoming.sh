@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stage a finished kernel build for CI: copies <out>/<krel>_<pkgver>/ to
+# $KERNEL_ROOT/<krel>_<pkgver>/ (served at https://iso.taocilinux.org/kernel/),
+# then points $KERNEL_ROOT/latest at it. taocilinux/taoci-apt's publish workflow
+# fetches latest, checks SHA256SUMS, signs vmlinuz with the Taoci MOK and adds
+# the packages to the signed APT repository. Nothing is signed here: no signing
+# key lives on the build host.
+#   kernel/publish-incoming.sh <build dir>
+set -eu
+src=${1:?usage: publish-incoming.sh <build dir>}
+root=${KERNEL_ROOT:-/srv/iso/kernel}
+keep=${KERNEL_KEEP:-3}
+[ -f "$src/SHA256SUMS" ] && [ -f "$src/build.json" ] || { echo "publish: $src is not a kernel build" >&2; exit 1; }
+(cd "$src" && sha256sum -c --quiet SHA256SUMS)
+name=$(basename "$src")
+mkdir -p "$root"
+rm -rf "$root/.incoming-$name"
+cp -r "$src" "$root/.incoming-$name"        # dot dirs are hidden by nginx
+rm -rf "$root/$name"; mv "$root/.incoming-$name" "$root/$name"
+printf '%s\n' "$name" > "$root/.latest" && mv "$root/.latest" "$root/latest"
+ls -1d "$root"/[0-9]*_* 2>/dev/null | sort -V -r | tail -n +"$((keep + 1))" | xargs -r rm -rf --
+echo "published $root/$name"
