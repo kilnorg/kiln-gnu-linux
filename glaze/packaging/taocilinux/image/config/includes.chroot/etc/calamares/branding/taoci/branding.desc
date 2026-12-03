@@ -3,7 +3,7 @@
 componentName: taoci
 
 welcomeStyleCalamares: false
-welcomeExpandingLogo: true
+welcomeExpandingLogo: false
 windowExpanding: normal
 windowSize: 960px,640px
 windowPlacement: center
@@ -15,7 +15,7 @@ strings:
     shortProductName: "Taoci"
     version: "beta"
     shortVersion: "beta"
-    versionedName: "Taoci GNU/Linux 26.11 (beta)"
+    versionedName: "Taoci GNU/Linux (beta)"
     shortVersionedName: "Taoci beta"
     bootloaderEntryName: "Taoci"
     productUrl: ""
@@ -36,5 +36,5 @@ slideshowAPI: 2
 style:
     SidebarBackground: "#2B2926"
     SidebarText: "#F5F2EA"
-    SidebarTextCurrent: "#2B2926"
-    SidebarBackgroundCurrent: "#D97757"
+    SidebarTextCurrent: "#FFFFFF"
+    SidebarBackgroundCurrent: "#D33A26"
