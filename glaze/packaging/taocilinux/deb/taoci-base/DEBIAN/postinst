@@ -11,6 +11,12 @@ case "$1" in
         if command -v gtk-update-icon-cache >/dev/null && [ -f /usr/share/icons/hicolor/index.theme ]; then
             gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
         fi
+        # This taoci-base is published to forky only. If Debian's sources still say trixie (taoci.sources was
+        # changed by hand, or a local install), the system is half-moved: say how to finish.
+        if grep -rqs '\btrixie\b' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/debian.sources; then
+            echo "taoci-base: Debian's APT sources still name trixie, but Taoci now follows Debian testing (forky)." >&2
+            echo "taoci-base: finish the move with scripts/migrate-to-forky.sh (taocilinux/taoci-gnu-linux)." >&2
+        fi
         if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
         # enable on first install only, so an admin's "systemctl disable" survives upgrades
         if [ -z "$2" ]; then
