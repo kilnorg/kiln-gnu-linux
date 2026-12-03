@@ -311,6 +311,62 @@ pub fn parse_sway_outputs(json: &str) -> Option<Vec<Output>> {
 pub enum DisplayTool {
     Sway,
     WlrRandr,
+    /// glaze-compositor's control socket (`get-outputs` / `set-output`).
+    Glaze,
+}
+
+fn glaze_socket() -> Option<std::path::PathBuf> {
+    let p = std::env::var_os("GLAZE_COMPOSITOR_SOCKET")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| glaze_common::paths::runtime_dir().join("glaze/compositor.sock"));
+    p.exists().then_some(p)
+}
+
+/// One JSON line to glaze-compositor, one JSON line back.
+fn glaze_request(req: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use std::io::{BufRead, BufReader, Write};
+    let path = glaze_socket().ok_or("glaze-compositor is not running")?;
+    let mut s = std::os::unix::net::UnixStream::connect(path).map_err(|e| e.to_string())?;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let mut line = req.to_string();
+    line.push('\n');
+    s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    let mut back = String::new();
+    BufReader::new(&s)
+        .read_line(&mut back)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_str(&back).map_err(|e| e.to_string())
+}
+
+/// Apply `c` through glaze-compositor; `save` makes it the setting for
+/// later sessions too.
+pub fn glaze_set_output(name: &str, c: &OutputChange, save: bool) -> Result<(), String> {
+    let mut req = serde_json::json!({"kind": "set-output", "name": name, "save": save});
+    if let Some(m) = &c.mode {
+        req["mode"] = serde_json::json!({
+            "width": m.width,
+            "height": m.height,
+            "refresh": f64::from(m.refresh) / 1000.0,
+        });
+    }
+    if let Some(s) = c.scale {
+        req["scale"] = serde_json::json!(s);
+    }
+    if let Some(t) = &c.transform {
+        req["transform"] = serde_json::json!(t);
+    }
+    if let Some((x, y)) = c.position {
+        req["position"] = serde_json::json!([x, y]);
+    }
+    let r = glaze_request(&req)?;
+    match r.get("kind").and_then(|k| k.as_str()) {
+        Some("ok") => Ok(()),
+        _ => Err(r
+            .get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("the compositor refused the change")
+            .to_string()),
+    }
 }
 
 pub fn probe_outputs() -> Option<(DisplayTool, Vec<Output>)> {
@@ -318,6 +374,18 @@ pub fn probe_outputs() -> Option<(DisplayTool, Vec<Output>)> {
         if let Some(j) = run("swaymsg", &["-t", "get_outputs", "-r"], T) {
             if let Some(o) = parse_sway_outputs(&j) {
                 return Some((DisplayTool::Sway, o));
+            }
+        }
+    }
+    if std::env::var_os("SWAYSOCK").is_none() {
+        if let Ok(r) = glaze_request(&serde_json::json!({"kind": "get-outputs"})) {
+            if let Some(o) = r
+                .get("outputs")
+                .and_then(|o| parse_wlr_randr(&o.to_string()))
+            {
+                if !o.is_empty() {
+                    return Some((DisplayTool::Glaze, o));
+                }
             }
         }
     }
@@ -460,6 +528,8 @@ pub fn output_command(tool: DisplayTool, name: &str, c: &OutputChange) -> (Strin
             }
             ("wlr-randr".into(), a)
         }
+        // Not a command line: `glaze_set_output` talks to the socket.
+        DisplayTool::Glaze => (String::new(), Vec::new()),
     }
 }
 
@@ -644,7 +714,7 @@ pub enum NetTool {
     Ip,
 }
 
-pub fn probe_network() -> Option<(NetTool, Vec<Link>, Option<bool>)> {
+pub fn probe_network() -> Option<(NetTool, Vec<Link>)> {
     let addrs = run("ip", &["-j", "addr"], T)
         .map(|j| parse_ip_addr(&j))
         .unwrap_or_default();
@@ -659,13 +729,12 @@ pub fn probe_network() -> Option<(NetTool, Vec<Link>, Option<bool>)> {
                 l.addresses = a.addresses.clone();
             }
         }
-        let wifi = run("nmcli", &["radio", "wifi"], T).map(|s| s.trim() == "enabled");
-        return Some((NetTool::Nmcli, links, wifi));
+        return Some((NetTool::Nmcli, links));
     }
     if addrs.is_empty() {
         None
     } else {
-        Some((NetTool::Ip, addrs, None))
+        Some((NetTool::Ip, addrs))
     }
 }
 

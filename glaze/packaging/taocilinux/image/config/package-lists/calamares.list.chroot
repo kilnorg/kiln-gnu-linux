@@ -3,6 +3,8 @@
 # Architecture-specific bootloader packages live in arch/<arch>.list (grub-efi-amd64 + grub-pc-bin, or grub-efi-arm64):
 # the installed system is unpacked from the live squashfs, so those must already be inside it.
 calamares
+# Qt's Wayland platform plugin: without it Qt falls back to xcb, finds no X display and aborts
+qt6-wayland
 # QML runtime for the Taoci slideshow (show.qml) and the Calamares QML bits
 qml6-module-qtquick
 qml6-module-qtquick-window

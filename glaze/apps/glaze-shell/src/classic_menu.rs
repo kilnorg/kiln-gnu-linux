@@ -370,15 +370,15 @@ impl Classic {
         ];
         v.push(RowSpec {
             label: match display_name(&user) {
-                Some(n) => format!("Log Off {n}\u{2026}"),
-                None => "Log Off\u{2026}".into(),
+                Some(n) => format!("Log out {n}\u{2026}"),
+                None => "Log out\u{2026}".into(),
             },
             icon: RowIcon::Ink("logout"),
             act: Act::Panel("logoff"),
             separator_before: true,
         });
         v.push(RowSpec {
-            label: "Shut Down\u{2026}".into(),
+            label: "Shut down\u{2026}".into(),
             icon: RowIcon::Ink("power"),
             act: Act::Panel("shutdown"),
             separator_before: false,
@@ -483,7 +483,7 @@ impl Classic {
         );
         self.pop.popup();
         eprintln!(
-            "[glaze-shell] start menu: open handled in {:.1} ms",
+            "[glaze-shell] launcher: open handled in {:.1} ms",
             t0.elapsed().as_secs_f64() * 1000.0
         );
         self.entry.grab_focus();
@@ -996,14 +996,14 @@ impl Classic {
                 e.grab_focus();
             }
             "logoff" => {
-                title.set_text("Log off");
+                title.set_text("Log out");
                 let q = gtk4::Label::new(Some(
                     "End this session? Unsaved work in open apps may be lost.",
                 ));
                 q.set_wrap(true);
                 q.set_xalign(0.0);
                 panel.append(&q);
-                let go = panel_ui::menu_item("Log Off", {
+                let go = panel_ui::menu_item("Log out", {
                     let m = self.clone();
                     move || {
                         m.close();
@@ -1018,14 +1018,14 @@ impl Classic {
                 go.grab_focus();
             }
             "shutdown" => {
-                title.set_text("Shut Down");
+                title.set_text("Shut down");
                 let q = gtk4::Label::new(Some("What do you want the computer to do?"));
                 q.set_xalign(0.0);
                 panel.append(&q);
                 let choices: [(&str, &str, &[&str]); 4] = [
-                    ("power", "Shut down", &["systemctl", "poweroff"]),
-                    ("restart", "Restart", &["systemctl", "reboot"]),
-                    ("sleep", "Sleep", &["systemctl", "suspend"]),
+                    ("power", "Shut down", &["sh", "-c", crate::POWEROFF_SH]),
+                    ("restart", "Restart", &["sh", "-c", crate::REBOOT_SH]),
+                    ("sleep", "Sleep", &["sh", "-c", crate::SUSPEND_SH]),
                     ("lock", "Lock", &["sh", "-c", crate::LOCK_SH]),
                 ];
                 let chosen: Rc<Cell<usize>> = Rc::new(Cell::new(0));

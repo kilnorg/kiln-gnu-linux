@@ -25,16 +25,26 @@
 use crate::actions::SessionAction;
 use crate::env::SessionEnv;
 
+/// `systemctl` where systemd is PID 1; elogind's `loginctl` (same verbs) on
+/// OpenRC systems such as KediLinux.
+fn power_tool(env: &SessionEnv) -> &'static str {
+    if env.has_systemctl {
+        "systemctl"
+    } else {
+        "loginctl"
+    }
+}
+
 /// The argv Glaze would execute for `action` in `env` (program first).
 ///
 /// Best-effort: the result is meaningful even for actions that
 /// [`unavailable_reason`] reports as unavailable, so it can be logged and shown.
 pub fn command_for(action: SessionAction, env: &SessionEnv) -> Vec<String> {
     match action {
-        SessionAction::ShutDown => vec!["systemctl".into(), "poweroff".into()],
-        SessionAction::Restart => vec!["systemctl".into(), "reboot".into()],
-        SessionAction::Suspend => vec!["systemctl".into(), "suspend".into()],
-        SessionAction::Hibernate => vec!["systemctl".into(), "hibernate".into()],
+        SessionAction::ShutDown => vec![power_tool(env).into(), "poweroff".into()],
+        SessionAction::Restart => vec![power_tool(env).into(), "reboot".into()],
+        SessionAction::Suspend => vec![power_tool(env).into(), "suspend".into()],
+        SessionAction::Hibernate => vec![power_tool(env).into(), "hibernate".into()],
         SessionAction::LogOut => match (
             env.has_logind,
             env.session_id.as_deref(),
@@ -59,7 +69,7 @@ pub fn command_for(action: SessionAction, env: &SessionEnv) -> Vec<String> {
                 }
                 argv
             } else if env.is_wayland {
-                vec!["swaylock".into()]
+                vec![env.locker.clone().unwrap_or_else(|| "swaylock".into())]
             } else {
                 vec!["loginctl".into(), "lock-session".into()]
             }
@@ -151,6 +161,24 @@ mod tests {
             command_for(SessionAction::SwitchUser, &env),
             v(&["dm-tool", "switch-to-greeter"])
         );
+    }
+
+    #[test]
+    fn machine_power_uses_loginctl_without_systemctl() {
+        let env = full().with_systemctl(false);
+        assert_eq!(
+            command_for(SessionAction::ShutDown, &env),
+            v(&["loginctl", "poweroff"])
+        );
+        assert_eq!(
+            command_for(SessionAction::Restart, &env),
+            v(&["loginctl", "reboot"])
+        );
+        assert_eq!(
+            command_for(SessionAction::Suspend, &env),
+            v(&["loginctl", "suspend"])
+        );
+        assert_eq!(unavailable_reason(SessionAction::ShutDown, &env), None);
     }
 
     #[test]

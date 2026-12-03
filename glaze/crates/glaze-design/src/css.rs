@@ -446,18 +446,20 @@ impl ThemeTokens {
         // Shared flat context menu (menu.rs).
         css.push_str(&format!(
             "popover.glaze-flat-menu, popover.glaze-flat-menu > contents {{ background: none; border: none; box-shadow: none; padding: 0; }}\n\
-             .glaze-flat-menu-card {{ padding: 4px; min-width: 210px; }}\n\
-             .glaze-popover button.glaze-mrow {{ min-height: 32px; padding: 0 12px 0 10px; border-radius: {rs}px; border: none; \
-             outline: none; color: @glaze_text_primary; transition: background-color {micro}ms {ease}; }}\n\
+             .glaze-menu-card.glaze-flat-menu-card {{ padding: 4px 0; min-width: 220px; margin: 0; border-radius: 0; \
+             background-image: none; background-color: @glaze_surface_raised; border: 1px solid alpha(@glaze_ink, 0.14); \
+             box-shadow: 0 2px 8px alpha(black, 0.30); }}\n\
+             .glaze-popover button.glaze-mrow {{ min-height: 40px; padding: 0 20px 0 14px; border-radius: 0; border: none; \
+             outline: none; box-shadow: none; background-image: none; color: @glaze_text_primary; transition: none; }}\n\
              .glaze-popover button.glaze-mrow:hover, .glaze-popover button.glaze-mrow.glaze-selected {{ \
-             background-color: @glaze_accent_soft; color: @glaze_accent_soft_text; }}\n\
+             background-color: alpha(@glaze_ink, 0.10); color: @glaze_text_primary; }}\n\
+             .glaze-popover button.glaze-mrow:active {{ background-color: alpha(@glaze_ink, 0.16); }}\n\
              .glaze-popover button.glaze-mrow.glaze-disabled {{ opacity: 0.45; }}\n\
              .glaze-popover button.glaze-mrow.glaze-disabled:hover, .glaze-popover button.glaze-mrow.glaze-disabled.glaze-selected \
              {{ background: none; color: @glaze_text_primary; }}\n\
-             .glaze-popover button.glaze-mrow.glaze-danger:hover, .glaze-popover button.glaze-mrow.glaze-danger.glaze-selected {{ color: @glaze_danger; }}\n\
+             .glaze-flat-menu-card .glaze-menu-sep {{ margin: 4px 0; }}\n\
              .glaze-mrow-accel {{ color: @glaze_text_secondary; font-size: {ss:.2}pt; margin-left: 18px; }}\n\
              .glaze-menu-header {{ color: @glaze_text_secondary; font-size: {ss:.2}pt; font-weight: 600; padding: 6px 12px 4px 10px; }}\n",
-            rs = (r - 1).max(0),
             ss = ty.small_size_pt + 0.5,
         ));
 
@@ -516,10 +518,10 @@ impl ThemeTokens {
         css.push_str(&format!(
             ".glaze-nav-bar {{\n  background-color: @glaze_panel;\n  color: @glaze_text_primary;\n  \
              border-top: {sw} solid @glaze_border;\n  font-family: {ui};\n  font-size: {fs:.2}pt;\n}}\n\
-             .glaze-nav-button {{\n  min-width: {touch}px;\n  min-height: {touch}px;\n  border-radius: {mr}px;\n  \
-             background-color: transparent;\n  color: @glaze_text_secondary;\n  transition: background-color {micro}ms {ease};\n}}\n\
-             .glaze-nav-button:hover {{ background-color: @glaze_surface_sunken; }}\n\
-             .glaze-nav-button:active,\n.glaze-nav-button.glaze-open {{ background-color: @glaze_accent; color: @glaze_accent_text; }}\n\
+             button.glaze-nav-button {{\n  min-width: {touch}px;\n  min-height: {touch}px;\n  border-radius: {mr}px;\n  \
+             background-color: transparent; background-image: none; border-color: transparent; box-shadow: none;\n  color: @glaze_text_primary;\n  transition: background-color {micro}ms {ease};\n}}\n\
+             button.glaze-nav-button:hover {{ background-color: @glaze_surface_sunken; }}\n\
+             button.glaze-nav-button:active,\nbutton.glaze-nav-button.glaze-open {{ background-color: @glaze_accent; color: @glaze_accent_text; }}\n\
              .glaze-app-grid {{\n  background-color: @glaze_surface;\n  color: @glaze_text_primary;\n  font-family: {ui};\n  padding: {pad}px;\n}}\n\
              .glaze-app-grid-search {{\n  min-height: {touch}px;\n  border-radius: {mr}px;\n  background-color: @glaze_surface_sunken;\n  \
              color: @glaze_text_primary;\n  padding: 0 16px;\n}}\n\
@@ -530,6 +532,33 @@ impl ThemeTokens {
              .glaze-page-dot.glaze-selected {{ background-color: @glaze_accent; }}\n",
             pad = m.panel_padding + m.spacing,
         ));
+
+        // Windows 10 menus everywhere; on the classic bar, a flush Start pane. Square,
+        // solid, compact rows, a neutral hover (no accent wash, no glow),
+        // and no border or offset shadow where the pane meets the taskbar.
+        css.push_str(
+            "popover.glaze-popover > contents {\n  border-radius: 0;\n  padding: 4px 0;\n  \
+             background-image: none;\n  border: 1px solid alpha(@glaze_ink, 0.16);\n  \
+             box-shadow: 0 2px 8px alpha(black, 0.35);\n}\n\
+             popover.glaze-popover.glaze-flat-menu > contents { border: none; box-shadow: none; padding: 0; \
+             background: none; }\n\
+             popover.glaze-popover button.glaze-menu-item,\n\
+             popover.glaze-popover button.glaze-menu-row {\n  \
+             min-height: 32px;\n  border-radius: 0;\n  padding: 0 16px 0 12px;\n  background-image: none;\n  \
+             box-shadow: none;\n  transition: none;\n}\n\
+             popover.glaze-popover button.glaze-menu-item:hover,\n\
+             popover.glaze-popover button.glaze-menu-row:hover,\n\
+             popover.glaze-popover button.glaze-menu-row.glaze-selected {\n  \
+             background-color: alpha(@glaze_ink, 0.10);\n  color: @glaze_text_primary;\n}\n\
+             popover.glaze-popover button.glaze-menu-item:active,\n\
+             popover.glaze-popover button.glaze-menu-row:active { background-color: alpha(@glaze_ink, 0.16); }\n\
+             popover.glaze-popover .glaze-menu-sep { margin: 4px 0; }\n\
+             .glaze-style-bar .glaze-start-pane-card { border: none; border-radius: 0; box-shadow: none; }\n\
+             .glaze-style-bar button.glaze-start-button, .glaze-style-bar button.glaze-bar-button,\n\
+             .glaze-style-bar button.glaze-task-button,\n\
+             .glaze-style-bar button.glaze-start-button:focus-visible, .glaze-style-bar button.glaze-bar-button:focus-visible,\n\
+             .glaze-style-bar button.glaze-task-button:focus-visible { outline: none; outline-width: 0; }\n",
+        );
 
         // Classic bar (panel.style = "classic-bar"): full-width flat bar,
         // full-height icon buttons, running bars, flush tray (Windows 10
@@ -544,17 +573,21 @@ impl ThemeTokens {
              .glaze-style-bar button.glaze-start-button:hover, .glaze-style-bar button.glaze-bar-button:hover \
              {{ background-color: alpha(@glaze_ink, 0.08); }}\n\
              .glaze-style-bar button.glaze-start-button.glaze-open {{ background-color: alpha(@glaze_accent, 0.26); }}\n\
-             .glaze-style-bar button.glaze-start-button:active, .glaze-style-bar button.glaze-bar-button:active \
+             .glaze-style-bar button.glaze-start-button:active > *, .glaze-style-bar button.glaze-bar-button:active > * \
              {{ transform: scale(0.92); }}\n\
+             .glaze-style-bar button.glaze-open:active > * {{ transform: none; }}\n\
+             .glaze-style-bar button.glaze-start-button, .glaze-style-bar button.glaze-start-button:hover, \
+             .glaze-style-bar button.glaze-start-button:active, .glaze-style-bar button.glaze-start-button.glaze-open, \
+             .glaze-style-bar button.glaze-start-button:focus, .glaze-style-bar button.glaze-start-button:focus-visible \
+             {{ box-shadow: none; border: none; background-image: none; outline: none; }}\n\
              .glaze-style-bar .glaze-start-mark {{ transition: transform {micro}ms {ease}; }}\n\
-             .glaze-style-bar button.glaze-start-button:hover .glaze-start-mark {{ transform: rotate(-12deg); }}\n\
              .glaze-style-bar button.glaze-task-button {{\n  min-height: {bh}px; border: none; border-radius: 0; \
              padding: 0; background-color: transparent; box-shadow: none;\n  \
              transition: background-color {micro}ms {ease}, transform {micro}ms {ease};\n}}\n\
              .glaze-style-bar button.glaze-task-button:hover {{ background-color: alpha(@glaze_ink, 0.08); }}\n\
              .glaze-style-bar button.glaze-task-button.glaze-active {{ background-color: alpha(@glaze_ink, 0.12); box-shadow: none; }}\n\
              .glaze-style-bar button.glaze-task-button.glaze-active:hover {{ background-color: alpha(@glaze_ink, 0.16); }}\n\
-             .glaze-style-bar button.glaze-task-button:active {{ transform: scale(0.94); }}\n\
+             .glaze-style-bar button.glaze-task-button:active > * {{ transform: scale(0.94); }}\n\
              .glaze-style-bar button.glaze-task-button.glaze-minimized {{ background-color: transparent; border: none; }}\n\
              .glaze-style-bar button.glaze-task-button.glaze-minimized > overlay > box {{ opacity: 0.7; }}\n\
              .glaze-style-bar button.glaze-task-button.glaze-group {{ box-shadow: inset -3px 0 0 -1px alpha(@glaze_ink, 0.18); }}\n\
@@ -587,6 +620,10 @@ impl ThemeTokens {
              .glaze-start-pane button.glaze-rail-item {{ min-height: 44px; border-radius: 0; padding: 0; \
              transition: background-color {micro}ms {ease}; }}\n\
              .glaze-start-pane button.glaze-rail-item:hover {{ background-color: alpha(@glaze_ink, 0.08); }}\n\
+             dnd {{ background-color: @glaze_surface_raised; }}\n\
+             .glaze-start-pane *:drop(active) {{ box-shadow: none; outline: none; }}\n\
+             .glaze-start-pane button:drop(active) {{ outline: 2px solid alpha(@glaze_ink, 0.55); \
+             outline-offset: -2px; }}\n\
              .glaze-start-list {{ padding: 6px 4px; }}\n\
              .glaze-start-search {{ padding: 16px; }}\n\
              .glaze-start-search list {{ background: none; color: @glaze_text_primary; }}\n\
@@ -625,7 +662,12 @@ impl ThemeTokens {
                 "button:focus-visible,\n.glaze-launcher-entry:focus-visible,\n\
                  .glaze-panel button.glaze-task-button:focus-visible,\n.glaze-panel button.glaze-start-button:focus-visible,\n\
                  .glaze-panel button.glaze-pin-button:focus-visible,\n.glaze-nav-button:focus-visible,\n.glaze-app-tile:focus-visible {\n  \
-                 outline: 2px solid @glaze_focus;\n  outline-offset: 1px;\n}\n",
+                 outline: 2px solid @glaze_focus;\n  outline-offset: 1px;\n}\n\
+                 .glaze-style-bar button:focus-visible, .glaze-start-pane button:focus-visible, \
+                 popover.glaze-popover button:focus-visible {\n  \
+                 outline: 1px solid alpha(@glaze_ink, 0.65);\n  outline-offset: -1px;\n}\n\
+                 .glaze-panel.glaze-style-bar button.glaze-start-button:focus-visible, \
+                 .glaze-style-bar button.glaze-start-button:focus-visible { outline: none; }\n",
             );
         }
         css

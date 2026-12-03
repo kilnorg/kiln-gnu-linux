@@ -180,13 +180,6 @@ pub fn candidates<'a>(apps: &'a [App], role: &Role) -> Vec<&'a App> {
     v
 }
 
-/// Terminal emulators among the installed apps.
-pub fn terminals(apps: &[App]) -> Vec<&App> {
-    apps.iter()
-        .filter(|a| a.categories.iter().any(|c| c == "TerminalEmulator"))
-        .collect()
-}
-
 /// A `mimeapps.list` document kept as lines so unrelated content survives.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MimeApps {
@@ -213,18 +206,27 @@ impl MimeApps {
 
     /// The first desktop id listed as default for `mime`.
     pub fn default_for(&self, mime: &str) -> Option<String> {
-        let (s, e) = self.section_range("Default Applications")?;
-        self.lines[s + 1..e].iter().find_map(|l| {
-            let (k, v) = l.split_once('=')?;
-            (k.trim() == mime)
-                .then(|| {
+        self.defaults_for(mime).into_iter().next()
+    }
+
+    /// Every desktop id listed as default for `mime`, in order.
+    pub fn defaults_for(&self, mime: &str) -> Vec<String> {
+        let Some((s, e)) = self.section_range("Default Applications") else {
+            return Vec::new();
+        };
+        self.lines[s + 1..e]
+            .iter()
+            .find_map(|l| {
+                let (k, v) = l.split_once('=')?;
+                (k.trim() == mime).then(|| {
                     v.split(';')
                         .map(str::trim)
-                        .find(|x| !x.is_empty())
+                        .filter(|x| !x.is_empty())
                         .map(str::to_string)
+                        .collect()
                 })
-                .flatten()
-        })
+            })
+            .unwrap_or_default()
     }
 
     /// Make `id` the default for `mime` (replacing the entry).
@@ -318,6 +320,18 @@ pub fn effective_default(files: &[PathBuf], mime: &str) -> Option<String> {
     })
 }
 
+/// The default for `mime` as GIO resolves it: the first listed id that is
+/// installed (the XDG spec skips missing ones), across `files` in order.
+pub fn installed_default(files: &[PathBuf], mime: &str, apps: &[App]) -> Option<String> {
+    files.iter().find_map(|f| {
+        let text = std::fs::read_to_string(f).ok()?;
+        MimeApps::parse(&text)
+            .defaults_for(mime)
+            .into_iter()
+            .find(|id| apps.iter().any(|a| a.id == *id))
+    })
+}
+
 /// `mimeinfo.cache` files (built by update-desktop-database), in lookup order.
 pub fn mimeinfo_caches() -> Vec<PathBuf> {
     let mut v = vec![glaze_common::paths::data_home().join("applications/mimeinfo.cache")];
@@ -402,6 +416,34 @@ mod tests {
     }
 
     #[test]
+    fn defaults_skip_missing_apps() {
+        let pcman = parse_desktop(
+            "[Desktop Entry]\nType=Application\nName=PCManFM\nExec=pcmanfm-qt\nMimeType=inode/directory;\n",
+            "pcmanfm-qt.desktop",
+        )
+        .unwrap();
+        let apps = vec![pcman];
+        let d = tmp_dir("defaults");
+        let list = d.join("mimeapps.list");
+        std::fs::write(
+            &list,
+            "[Default Applications]\ninode/directory=org.kde.dolphin.desktop;pcmanfm-qt.desktop;\n",
+        )
+        .unwrap();
+        assert_eq!(
+            installed_default(std::slice::from_ref(&list), "inode/directory", &apps).as_deref(),
+            Some("pcmanfm-qt.desktop")
+        );
+        let gone = d.join("gone.list");
+        std::fs::write(
+            &gone,
+            "[Default Applications]\ninode/directory=org.kde.dolphin.desktop;\n",
+        )
+        .unwrap();
+        assert_eq!(installed_default(&[gone], "inode/directory", &apps), None);
+    }
+
+    #[test]
     fn mimeinfo_cache_order() {
         let text = "[MIME Cache]\ninode/directory=org.gnome.baobab.desktop;thunar.desktop;\ntext/plain=a.desktop;\n";
         assert_eq!(
@@ -427,7 +469,6 @@ mod tests {
         assert!(apps.iter().any(|a| a.id == "kde-browser.desktop"));
         let b = candidates(&apps, &ROLES[0]);
         assert_eq!(b.len(), 1);
-        assert_eq!(terminals(&apps).len(), 1);
     }
 
     #[test]

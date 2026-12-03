@@ -175,15 +175,15 @@ impl Notifications {
 /// adapter adds no second store.
 pub fn start_notification_server(state: Arc<Mutex<ServiceState>>) -> Result<Connection, DbusError> {
     let conn = Connection::session().map_err(|e| DbusError::Bus(e.to_string()))?;
+    conn.object_server()
+        .at(NOTIFICATIONS_OBJECT_PATH, Notifications { state })
+        .map_err(|e| DbusError::Export(e.to_string()))?;
     if !claim_exclusive(&conn, NOTIFICATIONS_BUS_NAME)? {
         return Err(DbusError::NameTaken(format!(
             "{NOTIFICATIONS_BUS_NAME} is already owned by another daemon; \
              Glaze will not double-claim it"
         )));
     }
-    conn.object_server()
-        .at(NOTIFICATIONS_OBJECT_PATH, Notifications { state })
-        .map_err(|e| DbusError::Export(e.to_string()))?;
     Ok(conn)
 }
 
@@ -204,13 +204,24 @@ impl StatusNotifierWatcher {
     fn register_status_notifier_item(&self, #[zbus(header)] header: Header<'_>, service: &str) {
         let sender = header.sender().map(|name| name.to_string());
         let registration = StatusNotifierItemRegistration::resolve(service, sender.as_deref());
-        let (item_service, item_path) = (registration.service.clone(), registration.path.clone());
+        let (item_service, item_path, item_id) = (
+            registration.service.clone(),
+            registration.path.clone(),
+            registration.id(),
+        );
 
-        lock_state(&self.state).apply_tray_signal(SniSignal::RegisterItem {
-            service_or_path: service.to_string(),
-            sender,
-        });
-        spawn_item_listener(Arc::clone(&self.state), item_service, item_path);
+        let newly_registered = {
+            let mut state = lock_state(&self.state);
+            let existed = state.tray.registry().get(&item_id).is_some();
+            state.apply_tray_signal(SniSignal::RegisterItem {
+                service_or_path: service.to_string(),
+                sender,
+            });
+            !existed
+        };
+        if newly_registered {
+            spawn_item_listener(Arc::clone(&self.state), item_service, item_path);
+        }
     }
 
     /// `RegisterStatusNotifierHost`.
@@ -295,13 +306,21 @@ pub fn spawn_item_listener(state: Arc<Mutex<ServiceState>>, service: String, pat
             let Some(member) = header.member() else {
                 continue;
             };
-            // Every modelled item signal carries exactly one string argument.
-            let text = message
-                .body()
-                .deserialize::<(String,)>()
-                .ok()
-                .map(|(first,)| first);
-            if let Some(signal) = item_signal(&id, member.as_str(), text.as_deref()) {
+            let member = member.as_str();
+            // In StatusNotifierItem, NewTitle/NewIcon/NewCategory carry no
+            // signal arguments — fetch the corresponding property from the item.
+            // NewStatus carries its status string in the signal body.
+            let text = match member {
+                "NewTitle" => proxy.get_property::<String>("Title").ok(),
+                "NewIcon" => proxy.get_property::<String>("IconName").ok(),
+                "NewCategory" => proxy.get_property::<String>("Category").ok(),
+                _ => message
+                    .body()
+                    .deserialize::<(String,)>()
+                    .ok()
+                    .map(|(first,)| first),
+            };
+            if let Some(signal) = item_signal(&id, member, text.as_deref()) {
                 lock_state(&state).apply_tray_signal(signal);
             }
         }
@@ -315,13 +334,13 @@ pub fn start_status_notifier_watcher(
     state: Arc<Mutex<ServiceState>>,
 ) -> Result<Connection, DbusError> {
     let conn = Connection::session().map_err(|e| DbusError::Bus(e.to_string()))?;
+    conn.object_server()
+        .at(WATCHER_OBJECT_PATH, StatusNotifierWatcher { state })
+        .map_err(|e| DbusError::Export(e.to_string()))?;
     if !claim_exclusive(&conn, WATCHER_BUS_NAME)? {
         return Err(DbusError::NameTaken(format!(
             "{WATCHER_BUS_NAME} is already owned; another tray host is running"
         )));
     }
-    conn.object_server()
-        .at(WATCHER_OBJECT_PATH, StatusNotifierWatcher { state })
-        .map_err(|e| DbusError::Export(e.to_string()))?;
     Ok(conn)
 }

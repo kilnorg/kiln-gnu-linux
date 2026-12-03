@@ -1,0 +1,4 @@
+# Minimize, maximize and close on GTK 4 / libadwaita windows (they read this
+# key through the settings portal; settings.ini covers plain GTK 3 and 4).
+[org.gnome.desktop.wm.preferences]
+button-layout=':minimize,maximize,close'

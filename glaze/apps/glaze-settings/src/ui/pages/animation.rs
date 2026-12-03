@@ -1,5 +1,4 @@
-//! Animation: style, speed (with a live demo), reduce motion, the reserved
-//! stop-motion row and the frame-time log switch.
+//! Animation style, speed, preview, reduced motion and diagnostics.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,7 +16,7 @@ use crate::ui::widgets::{self, Card, PageBuilder};
 use crate::ui::{duration_scale, reduced_motion, App};
 
 /// A paper square that glides across a track with the current timing.
-fn demo(app: &App) -> (gtk::Box, gtk::Button) {
+fn demo(app: &App) -> gtk::Box {
     let area = gtk::DrawingArea::new();
     area.set_content_height(56);
     area.set_hexpand(true);
@@ -92,7 +91,7 @@ fn demo(app: &App) -> (gtk::Box, gtk::Button) {
     b.append(&area);
     b.append(&play);
     play.set_valign(gtk::Align::Center);
-    (b, play)
+    b
 }
 
 pub fn build(app: &App) -> gtk::Widget {
@@ -100,10 +99,9 @@ pub fn build(app: &App) -> gtk::Widget {
     let page = PageBuilder::new(app, Page::Animation);
     let motion = Card::new(
         "Motion",
-        Some("Smooth, interruptible springs everywhere. Press Play to try the current timing."),
+        Some("Play the preview to try your animation speed."),
     );
-    let (d, play) = demo(app);
-    motion.add(&d);
+    motion.add(&demo(app));
     let style = widgets::enum_choice(
         app,
         "motion.style",
@@ -130,7 +128,7 @@ pub fn build(app: &App) -> gtk::Widget {
         2.0,
         0.25,
         cfg.motion.speed.log2(),
-        Some("Applies to the shell, this window and (when supported) the compositor."),
+        None,
         |v| format!("{:.2}×", 2f64.powf(v)),
         |a, v| {
             let speed = (2f64.powf(v) * 100.0).round() / 100.0;
@@ -146,23 +144,42 @@ pub fn build(app: &App) -> gtk::Widget {
     s.add_mark(-1.0, gtk::PositionType::Bottom, Some("½×"));
     s.add_mark(1.0, gtk::PositionType::Bottom, Some("2×"));
     motion.add(&r.root);
-    {
-        let later = gtk::Label::new(Some("Coming later"));
-        later.add_css_class("fs-badge");
-        later.add_css_class("fs-later");
-        let sw = gtk::Switch::new();
-        sw.set_sensitive(false);
-        let bx = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        bx.append(&later);
-        bx.append(&sw);
-        let r = widgets::row(app, "motion.stop_motion", Some("Stepped 8-12 fps motion with settling jitter, in light, medium or strong. Not available yet."), &bx);
-        r.root.add_css_class("fs-off");
-        app.register("motion.stop_motion", &r.root, &sw);
-        motion.add(&r.root);
-    }
+    let movement = match cfg.motion.intensity.trim().to_ascii_lowercase().as_str() {
+        "off" | "none" => 0,
+        "low" | "subtle" => 1,
+        "high" | "full" => 3,
+        _ => 2,
+    };
+    let (r, _) = widgets::dropdown(
+        app,
+        "motion.intensity",
+        &["None", "Subtle", "Standard", "Pronounced"].map(str::to_string),
+        movement,
+        None,
+        false,
+        |a, i| {
+            a.set(
+                Doc::Main,
+                "motion.intensity",
+                ["off", "low", "normal", "high"][i].into(),
+                "Window movement",
+            )
+        },
+    );
+    motion.add(&r.root);
     page.add(&motion.frame);
     let acc = Card::new("Accessibility", None);
-    acc.add(&widgets::switch(app, "appearance.reduced_motion", Doc::Main, "appearance.reduced_motion", cfg.appearance.reduced_motion, Some("Everything changes instantly. The system setting (gtk-enable-animations) is honoured too.")).root);
+    acc.add(
+        &widgets::switch(
+            app,
+            "appearance.reduced_motion",
+            Doc::Main,
+            "appearance.reduced_motion",
+            cfg.appearance.reduced_motion,
+            Some("Turn off transitions and movement."),
+        )
+        .root,
+    );
     page.add(&acc.frame);
     let diag = Card::new("Diagnostics", None);
     diag.add(
@@ -172,11 +189,12 @@ pub fn build(app: &App) -> gtk::Widget {
             Doc::Main,
             "motion.log_frame_times",
             cfg.motion.log_frame_times,
-            Some("The shell logs animation frame times to its log (useful on software rendering)."),
+            Some("Record animation timings to help troubleshoot stutter."),
         )
         .root,
     );
-    page.add(&diag.frame);
-    let _ = play;
+    let advanced = widgets::Advanced::new(app, Page::Animation);
+    advanced.add(&diag.frame);
+    page.add(&advanced.root);
     page.finish()
 }

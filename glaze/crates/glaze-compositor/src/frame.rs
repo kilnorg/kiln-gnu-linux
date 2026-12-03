@@ -414,6 +414,7 @@ pub const FONT_CANDIDATES: &[&str] = &[
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
 ];
 
@@ -557,9 +558,11 @@ pub fn paint_title_bar(state: &TitleState, palette: &Palette, font: Option<&Font
     if radius > 0.0 {
         stroke_corner_arcs(&mut c, w, radius, palette.stroke);
     }
-    if state.focused {
+    if state.focused && !state.maximized {
         // Terracotta paper tab just inside the top hairline (so it still
         // reads against a terracotta wallpaper), inset from the corners.
+        // Not on a maximized window: there it would be a stripe along the
+        // top of the screen.
         let inset = radius.ceil() as i32 + 2;
         c.fill_rect(Rect::new(inset, 1, w - 2 * inset, 2), palette.accent);
     }

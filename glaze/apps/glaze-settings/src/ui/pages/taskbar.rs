@@ -18,7 +18,7 @@ use crate::validate;
 
 fn section_label(s: PanelSection) -> &'static str {
     match s {
-        PanelSection::Start => "Start button",
+        PanelSection::Start => "Launcher button",
         PanelSection::Pinned => "Pinned apps",
         PanelSection::Tasks => "Window buttons",
         PanelSection::Spacer => "Flexible space",
@@ -143,10 +143,9 @@ pub fn build(app: &App) -> gtk::Widget {
     let page = PageBuilder::new(app, Page::Taskbar);
 
     // Layout ---------------------------------------------------------------
-    let layout = Card::new(
-        "Layout",
-        Some("Changes reach the running taskbar within a moment."),
-    );
+    let layout = Card::new("Layout", None);
+    let advanced = widgets::Advanced::new(app, Page::Taskbar);
+    let size = Card::new("Custom size", None);
     let pv = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     pv.set_halign(gtk::Align::Center);
     pv.set_margin_top(4);
@@ -227,7 +226,7 @@ pub fn build(app: &App) -> gtk::Widget {
                 )
             };
         });
-        layout.add(&r.root);
+        size.add(&r.root);
     }
     layout.add(
         &widgets::enum_choice(
@@ -241,11 +240,12 @@ pub fn build(app: &App) -> gtk::Widget {
                 (Autohide::Always, "Always"),
             ],
             pc.autohide,
-            Some("Hidden bars leave a 3 px edge; touch it to bring the bar back."),
+            Some("Move the pointer to the screen edge to show the taskbar."),
         )
         .root,
     );
     page.add(&layout.frame);
+    advanced.add(&size.frame);
 
     // Buttons ---------------------------------------------------------------
     let buttons = Card::new("Window buttons", None);
@@ -374,7 +374,7 @@ pub fn build(app: &App) -> gtk::Widget {
         }
         sections.add(&r.root);
     }
-    page.add(&sections.frame);
+    advanced.add(&sections.frame);
 
     // Tray ---------------------------------------------------------------------
     let tray = Card::new(
@@ -427,10 +427,11 @@ pub fn build(app: &App) -> gtk::Widget {
         }
         tray.add(&r.root);
     }
-    page.add(&tray.frame);
+    advanced.add(&tray.frame);
 
     // Clock --------------------------------------------------------------------
     let clock = Card::new("Clock", None);
+    let date = Card::new("Custom date format", None);
     clock.add(
         &widgets::switch(
             app,
@@ -506,9 +507,10 @@ pub fn build(app: &App) -> gtk::Widget {
                 ));
             }
         });
-        clock.add(&r.root);
+        date.add(&r.root);
     }
     page.add(&clock.frame);
+    advanced.add(&date.frame);
 
     // Float / tile --------------------------------------------------------------
     let ft = Card::new("Float/tile toggle", None);
@@ -538,7 +540,7 @@ pub fn build(app: &App) -> gtk::Widget {
         )
         .root,
     );
-    page.add(&ft.frame);
+    advanced.add(&ft.frame);
 
     // Per monitor -------------------------------------------------------------------
     let mon = Card::new(
@@ -658,7 +660,8 @@ pub fn build(app: &App) -> gtk::Widget {
         });
         mon.add(&r.root);
     }
-    page.add(&mon.frame);
+    advanced.add(&mon.frame);
+    page.add(&advanced.root);
     page.finish()
 }
 

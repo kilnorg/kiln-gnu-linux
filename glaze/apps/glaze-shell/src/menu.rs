@@ -284,7 +284,11 @@ pub fn popup(
     // cascade taller than the root column would be squeezed. Reserve the
     // tallest cascade's height up front (the extra area is transparent).
     let (_, root_h, _, _) = m.outer.measure(gtk4::Orientation::Vertical, -1);
-    let need = tallest_sub(&entries);
+    // The row heights below are estimates; scale them by how the root column
+    // actually measured (themes and font sizes change the real rows).
+    let est_root = entries.iter().map(row_h).sum::<i32>() + 10;
+    let scale = f64::from(root_h.max(1)) / f64::from(est_root.max(1));
+    let need = (f64::from(tallest_sub(&entries)) * scale.max(1.0)).ceil() as i32;
     if need > root_h {
         m.outer.set_size_request(-1, need);
     }
@@ -352,38 +356,36 @@ pub fn popup(
         m.anim
             .animate("o", 0.0, 1.0, ms, move |v| c.set_opacity(v), None);
     }
-    let first = m.next_enabled(0, None, true);
-    if let Some(i) = first {
-        // Keyboard users start on the first row; the pointer simply
-        // overrides it on hover. No focus ring is drawn.
-        m.select(0, i);
-    }
+    // Windows 10: nothing is highlighted until the pointer hovers a row or
+    // an arrow key picks one (Down starts at the first row).
     pop.grab_focus();
     pop
 }
 
+/// Estimated height of one menu row.
+fn row_h(e: &Entry) -> i32 {
+    match e {
+        Entry::Separator => 9,
+        Entry::Header(_) => 26,
+        _ => 32,
+    }
+}
+
 /// Estimated pixel height of the tallest submenu column under `entries`
-/// (rows 32 px, separators 9 px, headers 26 px, card padding 10 px).
+/// (rows from `row_h`, card padding 10 px).
 fn tallest_sub(entries: &[Entry]) -> i32 {
-    entries
-        .iter()
-        .filter_map(|e| match e {
-            Entry::Sub { items, .. } => {
-                let own: i32 = items
-                    .iter()
-                    .map(|i| match i {
-                        Entry::Separator => 9,
-                        Entry::Header(_) => 26,
-                        _ => 32,
-                    })
-                    .sum::<i32>()
-                    + 10;
-                Some(own.max(tallest_sub(items)))
-            }
-            _ => None,
-        })
-        .max()
-        .unwrap_or(0)
+    // A cascade column starts level with its row (`push_col`), so it needs
+    // the rows above that row as well as its own height.
+    let mut y = 0;
+    let mut need = 0;
+    for e in entries {
+        if let Entry::Sub { items, .. } = e {
+            let own = items.iter().map(row_h).sum::<i32>() + 10;
+            need = need.max(y + own.max(tallest_sub(items)));
+        }
+        y += row_h(e);
+    }
+    need
 }
 
 impl Menu {

@@ -1,7 +1,8 @@
 //! Session integration tests: the environment a Glaze session exports and the
 //! component supervisor that runs and observes real child processes.
 
-use std::time::Duration;
+use std::process::ExitStatus;
+use std::time::{Duration, Instant};
 
 use glaze_session::{default_components, Component, SessionPlan, Supervisor};
 
@@ -11,7 +12,7 @@ fn session_plan_exports_the_required_environment() {
     assert_eq!(plan.session_id, "glaze-it-session");
 
     let required = [
-        ("XDG_CURRENT_DESKTOP", "Glaze"),
+        ("XDG_CURRENT_DESKTOP", "Glaze-Sway:Glaze"),
         ("XDG_SESSION_DESKTOP", "glaze"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_SESSION_CLASS", "user"),
@@ -32,7 +33,7 @@ fn session_plan_exports_the_required_environment() {
 
     // The shell form single-quotes every value, so it is safe to `eval`.
     let exports = plan.to_export_shell();
-    assert!(exports.contains("export XDG_CURRENT_DESKTOP='Glaze'"));
+    assert!(exports.contains("export XDG_CURRENT_DESKTOP='Glaze-Sway:Glaze'"));
     assert!(exports.contains("export XDG_SESSION_ID='glaze-it-session'"));
     assert!(exports.contains("export XDG_SESSION_TYPE='wayland'"));
 }
@@ -66,16 +67,9 @@ fn supervisor_runs_and_observes_a_probe_process() {
     let failed = supervisor.start(vec![Component::new("probe", prog).with_args(args)]);
     assert!(failed.is_empty(), "probe failed to start: {failed:?}");
 
-    // Poll until the exit is observed (bounded, no fixed sleeps in the fast path).
-    let mut observed = 0;
-    for _ in 0..100 {
-        observed += supervisor.poll().len();
-        if observed >= 1 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(observed >= 1, "expected to observe the probe exiting");
+    let (name, exit) = observe_exit(&mut supervisor).expect("probe did not exit");
+    assert_eq!(name, "probe");
+    assert!(exit.success());
 
     let status = supervisor.status();
     assert_eq!(status.len(), 1);
@@ -93,6 +87,26 @@ fn supervisor_reports_a_component_that_cannot_start() {
         "glaze-definitely-not-a-real-program-xyz",
     )
     .no_respawn()]);
-    assert_eq!(failed, vec!["ghost".to_string()]);
+    if failed.is_empty() {
+        // Some hosts report an exec failure through the child's exit status.
+        let (name, exit) = observe_exit(&mut supervisor).expect("missing program did not exit");
+        assert_eq!(name, "ghost");
+        assert!(!exit.success());
+    } else {
+        assert_eq!(failed, ["ghost"]);
+    }
     assert!(!supervisor.any_running());
+}
+
+fn observe_exit(supervisor: &mut Supervisor) -> Option<(String, ExitStatus)> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if let Some(exit) = supervisor.poll().into_iter().next() {
+            return Some(exit);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

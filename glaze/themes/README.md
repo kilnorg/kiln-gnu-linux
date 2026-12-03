@@ -10,7 +10,11 @@ and the shell loads the one named by `appearance.theme_file`.
 |---|---|
 | `clay.toml` | Glaze Clay written out as a theme (the default values). |
 | `classic.toml` | Glaze Classic (base = classic). |
-| `ember.toml` | Example shareable variant: darker accent, 44 px bar, 1.25 px strokes. |
+| `ember.toml` | Orange, with a burnt-orange accent and thicker borders. |
+| `fern.toml` | Green, with sage surfaces and a green accent in both colour schemes. |
+| `tide.toml` | Blue, with cool blue surfaces and a blue accent in both colour schemes. |
+
+Shipped and imported themes appear together in Settings → Appearance.
 
 ## Load order
 

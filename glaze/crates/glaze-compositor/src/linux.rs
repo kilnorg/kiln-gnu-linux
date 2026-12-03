@@ -240,17 +240,20 @@ pub fn run() -> io::Result<()> {
         Err(e) => warn!(%e, "control socket unavailable"),
     }
 
-    // Live frame colours and motion settings from the Glaze config and the
-    // system colour scheme (~/.config/glaze/colour-scheme), polled once a
-    // second (a stat of two files).
+    // Poll config changes and reap exited clients without adding another
+    // wake-up to the idle desktop.
     state.reload_config(true);
-    let _ = state.loop_handle.insert_source(
-        calloop::timer::Timer::from_duration(Duration::from_secs(1)),
-        |_, _, state| {
-            state.reload_config(false);
-            calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
-        },
-    );
+    state
+        .loop_handle
+        .insert_source(
+            calloop::timer::Timer::from_duration(Duration::from_secs(1)),
+            |_, _, state| {
+                state.reload_config(false);
+                state.reap_spawned_clients();
+                calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
+            },
+        )
+        .map_err(|e| io::Error::other(e.to_string()))?;
 
     for cmd in args.options.spawn.clone() {
         state.spawn(&cmd);
@@ -342,6 +345,28 @@ impl ControlTarget for State {
             .layout
             .mode_for(workspace.unwrap_or_else(|| self.wm.active_workspace()))
     }
+    fn outputs(&self) -> serde_json::Value {
+        match &self.backend {
+            Some(crate::backend::BackendData::Udev(_)) => crate::backend::udev::outputs_json(self),
+            _ => serde_json::json!([]),
+        }
+    }
+    fn set_output(
+        &mut self,
+        name: &str,
+        setting: &control::OutputSetting,
+        save: bool,
+    ) -> Result<(), String> {
+        match &self.backend {
+            Some(crate::backend::BackendData::Udev(_)) => {
+                crate::backend::udev::set_output(self, name, setting, save)
+            }
+            _ => Err("this backend cannot change outputs".into()),
+        }
+    }
+    fn test_input(&mut self, ev: &control::TestInput) -> Result<serde_json::Value, String> {
+        crate::input::inject(self, ev)
+    }
     fn set_minimize_rects(&mut self, namespace: &str, rects: &[control::RectMsg]) -> bool {
         let Some(origin) = self.layer_origin(namespace) else {
             return false;
@@ -425,16 +450,27 @@ fn add_control_client(state: &mut State, stream: UnixStream) {
     if stream.set_nonblocking(true).is_err() {
         return;
     }
+    const MAX_CONTROL_BUF: usize = 64 * 1024;
     let mut buf: Vec<u8> = Vec::new();
     let res = state.loop_handle.insert_source(
         Generic::new(stream, Interest::READ, Mode::Level),
         move |_, stream, state: &mut State| {
             let s: &UnixStream = stream;
             let mut chunk = [0u8; 4096];
+            let mut closed = false;
             loop {
                 match (&*s).read(&mut chunk) {
-                    Ok(0) => return Ok(PostAction::Remove),
-                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Ok(0) => {
+                        closed = true;
+                        break;
+                    }
+                    Ok(n) => {
+                        if buf.len() + n > MAX_CONTROL_BUF {
+                            warn!("control client buffer overflow; disconnecting");
+                            return Ok(PostAction::Remove);
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                     Err(_) => return Ok(PostAction::Remove),
                 }
@@ -470,11 +506,26 @@ fn add_control_client(state: &mut State, stream: UnixStream) {
                 }
                 let mut out = reply.to_string();
                 out.push('\n');
-                let _ = s.set_nonblocking(false);
-                let _ = (&*s).write_all(out.as_bytes());
-                let _ = s.set_nonblocking(true);
+                let bytes = out.as_bytes();
+                let mut written = 0;
+                while written < bytes.len() {
+                    match (&*s).write(&bytes[written..]) {
+                        Ok(0) => return Ok(PostAction::Remove),
+                        Ok(n) => written += n,
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                            warn!("control client write would block; disconnecting");
+                            return Ok(PostAction::Remove);
+                        }
+                        Err(_) => return Ok(PostAction::Remove),
+                    }
+                }
             }
-            Ok(PostAction::Continue)
+            if closed {
+                Ok(PostAction::Remove)
+            } else {
+                Ok(PostAction::Continue)
+            }
         },
     );
     if let Err(e) = res {

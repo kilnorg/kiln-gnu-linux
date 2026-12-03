@@ -304,23 +304,69 @@ fn window_from_node(node: &RawNode, floating: bool, workspace: Option<u32>) -> W
     }
 }
 
+fn parse_con_id(id: &str) -> Result<i64, BackendError> {
+    id.parse::<i64>()
+        .map_err(|_| BackendError::NotFound(id.to_string()))
+}
+
+fn validate_hex_color(s: &str) -> Result<&str, BackendError> {
+    let valid = s.strip_prefix('#').is_some_and(|hex| {
+        (hex.len() == 6 || hex.len() == 8) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    });
+    if valid {
+        Ok(s)
+    } else {
+        Err(BackendError::Protocol(format!("invalid hex color: {s}")))
+    }
+}
+
+fn try_frame_color_command(c: &FrameColors) -> Result<String, BackendError> {
+    let fb = validate_hex_color(&c.focused_border)?;
+    let fbg = validate_hex_color(&c.focused_bg)?;
+    let ft = validate_hex_color(&c.focused_text)?;
+    let ob = validate_hex_color(&c.other_border)?;
+    let obg = validate_hex_color(&c.other_bg)?;
+    let ot = validate_hex_color(&c.other_text)?;
+    let ubg = validate_hex_color(&c.urgent_bg)?;
+    let ff = validate_hex_color(&c.focused_frame)?;
+    let of = validate_hex_color(&c.other_frame)?;
+    // Colours only: border widths, padding and the title font belong to
+    // sway.conf (6 px borders double as resize hitboxes).
+    Ok(format!(
+        "client.focused {fb} {fbg} {ft} {fb} {ff}; \
+         client.focused_inactive {ob} {obg} {ot} {obg} {of}; \
+         client.unfocused {ob} {obg} {ot} {obg} {of}; \
+         client.urgent {fb} {ubg} {ft} {ubg} {ubg}; \
+         client.background {of}",
+    ))
+}
+
 /// Build the `RUN_COMMAND` payload that focuses a window by con id.
 pub fn focus_command(id: &str) -> String {
-    format!("[con_id={id}] focus")
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
+    format!("[con_id={con_id}] focus")
 }
 
 /// Build the `RUN_COMMAND` payload that politely closes a window by con id.
 pub fn close_command(id: &str) -> String {
-    format!("[con_id={id}] kill")
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
+    format!("[con_id={con_id}] kill")
 }
 
 /// Maximise a floating window to the work area (the taskbar stays visible).
 /// `area` is the workspace's usable rect; `title_h` the title bar height.
 pub fn maximize_command(id: &str, area: Rect, _title_h: i32) -> String {
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
     // `resize set` sizes the whole container (title bar included) and
     // `move position` places its top-left corner (verified on sway 1.10.1).
     format!(
-        "[con_id={id}] floating enable, resize set {} {}, move position {} {}",
+        "[con_id={con_id}] floating enable, resize set {} {}, move position {} {}",
         area.width, area.height, area.x, area.y
     )
 }
@@ -330,6 +376,7 @@ pub fn maximize_command(id: &str, area: Rect, _title_h: i32) -> String {
 /// can resize windows up to the screen), so a window that asks for more than
 /// the area above the taskbar is shrunk and centred. `None` when it fits.
 pub fn fit_command(id: &str, f: &Frame, area: Rect) -> Option<String> {
+    let con_id = parse_con_id(id).ok()?;
     let fits = f.x >= area.x
         && f.y >= area.y
         && f.x + f.width <= area.x + area.width
@@ -342,53 +389,45 @@ pub fn fit_command(id: &str, f: &Frame, area: Rect) -> Option<String> {
     let x = area.x + (area.width - w) / 2;
     let y = area.y + (area.height - h) / 2;
     Some(format!(
-        "[con_id={id}] resize set {w} {h}, move position {x} {y}"
+        "[con_id={con_id}] resize set {w} {h}, move position {x} {y}"
     ))
 }
 
 pub fn unmaximize_command(id: &str, f: &Frame) -> String {
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
     format!(
-        "[con_id={id}] resize set {} {}, move position {} {}",
+        "[con_id={con_id}] resize set {} {}, move position {} {}",
         f.width, f.height, f.x, f.y
     )
 }
 
 /// Sway `client.*` colour commands for the Glaze tokens.
 pub fn frame_color_command(c: &FrameColors) -> String {
-    // Colours only: border widths, padding and the title font belong to
-    // sway.conf (6 px borders double as resize hitboxes).
-    format!(
-        "client.focused {fb} {fbg} {ft} {fb} {ff}; \
-         client.focused_inactive {ob} {obg} {ot} {obg} {of}; \
-         client.unfocused {ob} {obg} {ot} {obg} {of}; \
-         client.urgent {fb} {ubg} {ft} {ubg} {ubg}; \
-         client.background {of}",
-        fb = c.focused_border,
-        fbg = c.focused_bg,
-        ft = c.focused_text,
-        ob = c.other_border,
-        obg = c.other_bg,
-        ot = c.other_text,
-        ubg = c.urgent_bg,
-        ff = c.focused_frame,
-        of = c.other_frame,
-    )
+    try_frame_color_command(c).unwrap_or_default()
 }
 
 /// Minimise: move the window to the scratchpad (verified on sway 1.10.1).
 pub fn minimize_command(id: &str) -> String {
-    format!("[con_id={id}] move scratchpad")
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
+    format!("[con_id={con_id}] move scratchpad")
 }
 
 /// Restore a scratchpad window onto the current workspace in `mode`. The
 /// `floating disable` takes it out of the scratchpad for good; in float mode
 /// `floating enable` then puts it back with its saved floating geometry.
 pub fn restore_command(id: &str, mode: LayoutMode) -> String {
+    let Ok(con_id) = parse_con_id(id) else {
+        return String::new();
+    };
     match mode {
         LayoutMode::Float => {
-            format!("[con_id={id}] scratchpad show, floating disable, floating enable, focus")
+            format!("[con_id={con_id}] scratchpad show, floating disable, floating enable, focus")
         }
-        LayoutMode::Tile => format!("[con_id={id}] scratchpad show, floating disable, focus"),
+        LayoutMode::Tile => format!("[con_id={con_id}] scratchpad show, floating disable, focus"),
     }
 }
 
@@ -398,12 +437,12 @@ pub fn layout_command(ids: &[String], mode: LayoutMode) -> Option<String> {
         LayoutMode::Float => "floating enable",
         LayoutMode::Tile => "floating disable",
     };
-    (!ids.is_empty()).then(|| {
-        ids.iter()
-            .map(|id| format!("[con_id={id}] {verb}"))
-            .collect::<Vec<_>>()
-            .join("; ")
-    })
+    let parts: Vec<String> = ids
+        .iter()
+        .filter_map(|id| parse_con_id(id).ok())
+        .map(|con_id| format!("[con_id={con_id}] {verb}"))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// Parse one event frame (type + JSON payload) into a [`BackendEvent`].
@@ -473,13 +512,17 @@ impl FrameBuffer {
                     self.buf.drain(..used);
                 }
                 Err(SwayError::BadMagic) => {
-                    // Resynchronise: drop garbage up to the next magic.
-                    let skip = self.buf[1..]
-                        .windows(MAGIC.len())
-                        .position(|w| w == MAGIC)
-                        .map(|p| p + 1)
-                        .unwrap_or(self.buf.len());
-                    self.buf.drain(..skip);
+                    // Resynchronise: drop garbage up to the next magic, keeping
+                    // up to `MAGIC.len() - 1` trailing bytes in case a partial
+                    // magic prefix straddles the next read.
+                    if let Some(p) = self.buf[1..].windows(MAGIC.len()).position(|w| w == MAGIC) {
+                        self.buf.drain(..p + 1);
+                    } else {
+                        let keep = (MAGIC.len() - 1).min(self.buf.len());
+                        let drop_len = self.buf.len() - keep;
+                        self.buf.drain(..drop_len);
+                        break;
+                    }
                 }
                 Err(_) => break,
             }
@@ -707,6 +750,13 @@ impl SwayBackend {
     }
 }
 
+fn fills_area(f: &Frame, area: Rect) -> bool {
+    (f.x - area.x).abs() <= 2
+        && (f.y - area.y).abs() <= 2
+        && (f.width - area.width).abs() <= 4
+        && (f.height - area.height).abs() <= 4
+}
+
 impl Backend for SwayBackend {
     fn name(&self) -> &'static str {
         "sway-ipc"
@@ -729,11 +779,13 @@ impl Backend for SwayBackend {
     }
 
     fn activate_window(&self, id: &str) -> Result<(), BackendError> {
+        parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::run_command(&mut inner, &focus_command(id))
     }
 
     fn close_window(&self, id: &str) -> Result<(), BackendError> {
+        parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::run_command(&mut inner, &close_command(id))
     }
@@ -753,8 +805,9 @@ impl Backend for SwayBackend {
     }
 
     fn set_frame_colors(&self, c: &FrameColors) -> Result<(), BackendError> {
+        let cmd = try_frame_color_command(c)?;
         let mut inner = self.inner.borrow_mut();
-        Self::run_command(&mut inner, &frame_color_command(c))
+        Self::run_command(&mut inner, &cmd)
     }
 
     /// Maximised = the window (title bar included) fills its workspace's
@@ -778,13 +831,11 @@ impl Backend for SwayBackend {
         ) else {
             return false;
         };
-        (f.x - area.x).abs() <= 2
-            && (f.y - area.y).abs() <= 2
-            && (f.width - area.width).abs() <= 4
-            && (f.height - area.height).abs() <= 4
+        fills_area(f, area)
     }
 
     fn toggle_maximize(&self, id: &str) -> Result<(), BackendError> {
+        parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::ensure_fresh(&mut inner)?;
         if let Some(prev) = inner.restore.remove(id) {
@@ -802,25 +853,41 @@ impl Backend for SwayBackend {
             .find(|(i, _)| Some(*i) == ws)
             .map(|(_, r)| *r)
             .ok_or_else(|| BackendError::NotFound(format!("workspace of {id}")))?;
+        if fills_area(&frame, area) {
+            let w = (area.width * 3 / 4).max(1);
+            let h = (area.height * 3 / 4).max(1);
+            let fallback = Frame {
+                id: id.to_string(),
+                x: area.x + (area.width - w) / 2,
+                y: area.y + (area.height - h) / 2,
+                width: w,
+                height: h,
+                title_height: frame.title_height,
+            };
+            return Self::run_command(&mut inner, &unmaximize_command(id, &fallback));
+        }
         inner.restore.insert(id.to_string(), frame.clone());
         let cmd = maximize_command(id, area, frame.title_height.max(0));
         Self::run_command(&mut inner, &cmd)
     }
 
     fn minimize_window(&self, id: &str) -> Result<(), BackendError> {
+        parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::run_command(&mut inner, &minimize_command(id))
     }
 
     fn move_to_workspace(&self, id: &str, number: u32) -> Result<(), BackendError> {
+        let con_id = parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::run_command(
             &mut inner,
-            &format!("[con_id={id}] move container to workspace number {number}"),
+            &format!("[con_id={con_id}] move container to workspace number {number}"),
         )
     }
 
     fn restore_window(&self, id: &str) -> Result<(), BackendError> {
+        parse_con_id(id)?;
         let mut inner = self.inner.borrow_mut();
         Self::ensure_fresh(&mut inner)?;
         let mode = Self::focused_ws(&inner)
@@ -883,8 +950,9 @@ impl Backend for SwayBackend {
         };
         // sway.conf floats every new window; only tile workspaces need a fix.
         if Self::mode_for(&inner, ws) == LayoutMode::Tile && win.floating {
-            let cmd = layout_command(&[id.to_string()], LayoutMode::Tile).unwrap_or_default();
-            Self::run_command(&mut inner, &cmd)?;
+            if let Some(cmd) = layout_command(&[id.to_string()], LayoutMode::Tile) {
+                Self::run_command(&mut inner, &cmd)?;
+            }
         } else if win.floating {
             let pos = inner.snapshot.windows.iter().position(|w| w.id == id);
             let frame = pos.and_then(|p| inner.snapshot.frames.get(p).cloned());

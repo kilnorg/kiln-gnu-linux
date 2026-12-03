@@ -79,7 +79,7 @@ pub struct Panel {
     pub connector: String,
     position: PanelPosition,
     pins: Vec<(String, gtk4::Button)>,
-    tasks: Option<TaskStrip>,
+    tasks: Option<Rc<TaskStrip>>,
     toggle: Option<LayoutToggle>,
     tray: Option<Tray>,
 }
@@ -148,7 +148,7 @@ impl Panel {
 pub struct PanelParts {
     /// Pinned launchers by app id (running indicator).
     pins: Vec<(String, gtk4::Button)>,
-    tasks: Option<TaskStrip>,
+    tasks: Option<Rc<TaskStrip>>,
     toggle: Option<LayoutToggle>,
     tray: Option<Tray>,
 }
@@ -173,7 +173,11 @@ impl PanelParts {
 }
 
 /// Build the taskbar content for `pcfg` (the panel config for this output).
-pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
+pub fn build(
+    ctx: &Ctx,
+    pcfg: &PanelConfig,
+    monitor: Option<&gdk::Monitor>,
+) -> (gtk4::Widget, PanelParts) {
     let m = &ctx.tokens.metrics;
     let vertical = pcfg.position.is_vertical();
     let orient = if vertical {
@@ -256,7 +260,8 @@ pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
         match section {
             PanelSection::Start => {
                 let b = start_button(ctx, pcfg, vertical);
-                let open_search = launcher::attach(&b, ctx, pcfg.position);
+                let open_search = launcher::attach(&b, ctx, pcfg.position, monitor);
+                corner_opens(&b, vertical);
                 if vertical {
                     b.set_margin_top(pad + 2);
                     b.set_halign(gtk4::Align::Center);
@@ -274,7 +279,7 @@ pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
                     row.append(&sb);
                 }
                 if bar && pcfg.show_task_view && !vertical {
-                    let tv = bar_icon_button(ctx, "layout-float", Glyph::Float, "Task view");
+                    let tv = bar_icon_button(ctx, "task-view", Glyph::TaskView, "Task view");
                     let c2 = ctx.clone();
                     tv.connect_clicked(move |btn| task_view(btn, &c2));
                     row.append(&tv);
@@ -326,6 +331,7 @@ pub fn build(ctx: &Ctx, pcfg: &PanelConfig) -> (gtk4::Widget, PanelParts) {
         }
         prev = Some(section);
     }
+    bar_menu(ctx, &row, pcfg.position);
     (row.upcast(), parts)
 }
 
@@ -342,6 +348,18 @@ pub fn panel_thickness(ctx: &Ctx) -> i32 {
 /// Original Start mark for the classic bar: a terracotta ring with a cream
 /// five-point star, pixel-snapped for 16-20 px.
 pub fn start_mark(ctx: &Ctx, px: i32) -> gtk4::Widget {
+    // The distribution's own mark (Kedi's cat) in the taskbar's ink, a bit
+    // larger than the star; the star only when the system ships none.
+    let big = px + 6;
+    if let Some(tex) =
+        icons::distro_mark_path().and_then(|p| icons::distro_mark(&p, big, ctx.ink()))
+    {
+        let img = gtk4::Image::from_paintable(Some(&tex));
+        img.set_pixel_size(big);
+        img.set_valign(gtk4::Align::Center);
+        img.add_css_class("glaze-start-mark");
+        return img.upcast();
+    }
     let ring = ctx.tokens.palette.accent.to_rgb().to_hex();
     let star = ctx.tokens.palette.surface_raised.to_rgb().to_hex();
     // Star points on a radius-5.4 circle around (10,10), inner radius 2.3.
@@ -394,8 +412,13 @@ fn task_view(anchor: &gtk4::Button, ctx: &Ctx) {
         if w.minimized {
             label.push_str("  (minimised)");
         }
+        let app_id = w.app_id.as_deref().unwrap_or_default();
+        let cats = bar::find_app(app_id, ctx.registry.apps())
+            .map(|a| a.categories.clone())
+            .unwrap_or_default();
+        let icon = icons::app_icon_name(app_id, &cats).unwrap_or("window-restore");
         v.push(
-            Entry::item(Some("window-restore"), label, move || {
+            Entry::item(Some(icon), label, move || {
                 let _ = if min {
                     be.restore_window(&id)
                 } else {
@@ -428,12 +451,55 @@ fn bar_icon_button(ctx: &Ctx, name: &str, glyph: Glyph, tip: &str) -> gtk4::Butt
     b
 }
 
+/// Fitts's law: a click anywhere between the Launcher button and the panel's
+/// starting edge (the screen corner, padding and margins included) presses
+/// the button, so slamming the pointer into the corner always works.
+fn corner_opens(button: &gtk4::Button, vertical: bool) {
+    button.connect_realize(move |btn| {
+        let Some(root) = btn.root() else { return };
+        let click = gtk4::GestureClick::new();
+        click.set_button(gtk4::gdk::BUTTON_PRIMARY);
+        click.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let weak = btn.downgrade();
+        click.connect_pressed(move |g, _, x, y| {
+            let Some(btn) = weak.upgrade() else { return };
+            let Some(root) = btn.root() else { return };
+            // Only the gap before the button; the button handles itself.
+            if launcher_zone(&btn, &root, x, y, vertical) == Some(false) {
+                g.set_state(gtk4::EventSequenceState::Claimed);
+                btn.emit_clicked();
+            }
+        });
+        root.add_controller(click);
+    });
+}
+
+/// Where a press at (`x`, `y`) in `root` lands relative to the Launcher
+/// button: `Some(true)` on the button, `Some(false)` in the gap between it
+/// and the panel's starting edge, `None` elsewhere.
+pub fn launcher_zone(
+    btn: &gtk4::Button,
+    root: &impl IsA<gtk4::Widget>,
+    x: f64,
+    y: f64,
+    vertical: bool,
+) -> Option<bool> {
+    let b = btn.compute_bounds(root)?;
+    let (x, y) = (x as f32, y as f32);
+    if b.contains_point(&gtk4::graphene::Point::new(x, y)) {
+        return Some(true);
+    }
+    let along = if vertical { y } else { x };
+    let start = if vertical { b.y() } else { b.x() };
+    (along < start && start <= 48.0).then_some(false)
+}
+
 fn start_button(ctx: &Ctx, pcfg: &PanelConfig, vertical: bool) -> gtk4::Button {
     let button = gtk4::Button::new();
     button.add_css_class("glaze-start-button");
     button.set_valign(gtk4::Align::Center);
-    button.set_tooltip_text(Some("Start"));
-    button.update_property(&[gtk4::accessible::Property::Label("Start")]);
+    button.set_tooltip_text(Some("Launcher"));
+    button.update_property(&[gtk4::accessible::Property::Label("Launcher")]);
     if pcfg.style == glaze_common::config::PanelStyle::ClassicBar {
         // Classic bar: icon only, full height.
         button.set_valign(gtk4::Align::Fill);
@@ -524,10 +590,20 @@ pub fn app_icon(ctx: &Ctx, app_id: &str, app: Option<&AppEntry>) -> gtk4::Widget
 }
 
 pub fn app_icon_sized(ctx: &Ctx, app_id: &str, app: Option<&AppEntry>, px: i32) -> gtk4::Widget {
+    app_icon_tinted(ctx, app_id, app, px, ctx.ink())
+}
+
+pub fn app_icon_tinted(
+    ctx: &Ctx,
+    app_id: &str,
+    app: Option<&AppEntry>,
+    px: i32,
+    ink: Color,
+) -> gtk4::Widget {
     let cats = app.map(|a| a.categories.clone()).unwrap_or_default();
     if ctx.cfg.appearance.icon_style == IconStyle::Ink {
         if let Some(name) = icons::app_icon_name(app_id, &cats) {
-            return icons::icon(name, icons::fallback_for(name), px, ctx.ink(), ctx.stroke());
+            return icons::icon(name, icons::fallback_for(name), px, ink, ctx.stroke());
         }
     }
     if let Some(icon) = app.and_then(|a| a.icon.clone()) {
@@ -542,7 +618,7 @@ pub fn app_icon_sized(ctx: &Ctx, app_id: &str, app: Option<&AppEntry>, px: i32) 
             return img.upcast();
         }
     }
-    icons::icon("window-restore", Glyph::Window, px, ctx.ink(), ctx.stroke())
+    icons::icon("window-restore", Glyph::Window, px, ink, ctx.stroke())
 }
 
 /// Snap/maximise window `id` with `glaze-snap` (same work-area logic as the
@@ -633,7 +709,7 @@ struct TaskStrip {
 }
 
 impl TaskStrip {
-    fn new(ctx: &Ctx, pcfg: &PanelConfig, vertical: bool) -> Self {
+    fn new(ctx: &Ctx, pcfg: &PanelConfig, vertical: bool) -> Rc<Self> {
         let m = &ctx.tokens.metrics;
         let root = gtk4::Overlay::new();
         root.add_css_class("glaze-task-area");
@@ -681,7 +757,7 @@ impl TaskStrip {
         menu.set_parent(&root);
         menu.set_position(popover_position(pcfg.position));
 
-        let strip = TaskStrip {
+        let strip = Rc::new(TaskStrip {
             root,
             fixed,
             slots: Rc::new(RefCell::new(HashMap::new())),
@@ -717,10 +793,11 @@ impl TaskStrip {
             } else {
                 m.control_height
             },
-        };
+        });
         {
-            let s = strip.clone();
+            let s = Rc::downgrade(&strip);
             base.connect_resize(move |_, w, h| {
+                let Some(s) = s.upgrade() else { return };
                 let avail = if s.vertical { h - 12 } else { w - 16 };
                 if s.available.get() != avail {
                     s.available.set(avail);
@@ -730,11 +807,19 @@ impl TaskStrip {
             });
         }
         {
-            let s = strip.clone();
+            let s = Rc::downgrade(&strip);
             let motion = gtk4::EventControllerMotion::new();
-            motion.connect_enter(move |_, _, _| s.cancel_card_timer());
-            let s = strip.clone();
-            motion.connect_leave(move |_| s.schedule_card_hide());
+            motion.connect_enter(move |_, _, _| {
+                if let Some(s) = s.upgrade() {
+                    s.cancel_card_timer();
+                }
+            });
+            let s = Rc::downgrade(&strip);
+            motion.connect_leave(move |_| {
+                if let Some(s) = s.upgrade() {
+                    s.schedule_card_hide();
+                }
+            });
             strip.card.add_controller(motion);
         }
         strip
@@ -799,7 +884,7 @@ impl TaskStrip {
         }
     }
 
-    fn update(&self, windows: &[WindowInfo]) {
+    fn update(self: &Rc<Self>, windows: &[WindowInfo]) {
         *self.windows.borrow_mut() = windows.to_vec();
         // One button per app: pinned launchers and their running windows
         // are the same button (Windows 10 taskbar).
@@ -962,7 +1047,7 @@ impl TaskStrip {
             .set_size_request(slot.ul_w.get().round().max(0.0) as i32, -1);
     }
 
-    fn make_slot(&self, b: &TaskButton) -> Rc<Slot> {
+    fn make_slot(self: &Rc<Self>, b: &TaskButton) -> Rc<Slot> {
         let button = gtk4::Button::new();
         button.add_css_class("glaze-task-button");
         button.set_focus_on_click(false);
@@ -1013,9 +1098,12 @@ impl TaskStrip {
         self.refresh_slot(&slot, b);
 
         {
-            let s = self.clone();
-            let slot = slot.clone();
+            let s = Rc::downgrade(self);
+            let slot = Rc::downgrade(&slot);
             button.connect_clicked(move |_| {
+                let (Some(s), Some(slot)) = (s.upgrade(), slot.upgrade()) else {
+                    return;
+                };
                 let model = slot.model.borrow().clone();
                 if model.is_group() {
                     // Windows 2000/XP grouping: a group button opens its
@@ -1028,11 +1116,14 @@ impl TaskStrip {
             });
         }
         {
-            let s = self.clone();
-            let slot = slot.clone();
+            let s = Rc::downgrade(self);
+            let slot = Rc::downgrade(&slot);
             let g = gtk4::GestureClick::new();
             g.set_button(2);
             g.connect_released(move |_, _, _, _| {
+                let (Some(s), Some(slot)) = (s.upgrade(), slot.upgrade()) else {
+                    return;
+                };
                 let id = slot.model.borrow().app_id.clone();
                 match bar::find_app(&id, s.ctx.registry.apps()) {
                     Some(app) => launch(app),
@@ -1044,23 +1135,34 @@ impl TaskStrip {
             button.add_controller(g);
         }
         {
-            let s = self.clone();
-            let slot = slot.clone();
+            let s = Rc::downgrade(self);
+            let slot = Rc::downgrade(&slot);
             let g = gtk4::GestureClick::new();
             g.set_button(3);
             g.connect_released(move |_, _, _, _| {
+                let (Some(s), Some(slot)) = (s.upgrade(), slot.upgrade()) else {
+                    return;
+                };
                 s.hide_card_now();
                 s.context_menu(&slot);
             });
             button.add_controller(g);
         }
         {
-            let s = self.clone();
-            let slot2 = slot.clone();
+            let s = Rc::downgrade(self);
+            let slot = Rc::downgrade(&slot);
             let motion = gtk4::EventControllerMotion::new();
-            motion.connect_enter(move |_, _, _| s.schedule_card(&slot2));
-            let s = self.clone();
-            motion.connect_leave(move |_| s.schedule_card_hide());
+            motion.connect_enter(move |_, _, _| {
+                if let (Some(s), Some(slot)) = (s.upgrade(), slot.upgrade()) {
+                    s.schedule_card(&slot);
+                }
+            });
+            let s = Rc::downgrade(self);
+            motion.connect_leave(move |_| {
+                if let Some(s) = s.upgrade() {
+                    s.schedule_card_hide();
+                }
+            });
             button.add_controller(motion);
         }
         slot
@@ -1776,16 +1878,16 @@ impl Tray {
                 TrayItem::StatusNotifier => root.append(&sni),
                 TrayItem::Network => {
                     let (name, tip) = network_state();
-                    root.append(&tray_button(ctx, name, &tip));
+                    root.append(&tray_button(ctx, name, &tip, "network"));
                 }
                 TrayItem::Volume => {
                     if let Some((name, tip)) = volume_state() {
-                        root.append(&tray_button(ctx, name, &tip));
+                        root.append(&tray_button(ctx, name, &tip, "sound"));
                     }
                 }
                 TrayItem::Battery => {
                     if let Some((name, tip)) = battery_state() {
-                        root.append(&tray_button(ctx, name, &tip));
+                        root.append(&tray_button(ctx, name, &tip, "power"));
                     }
                 }
                 TrayItem::Notifications => {
@@ -1894,8 +1996,12 @@ impl Tray {
     }
 }
 
-fn tray_button(ctx: &Ctx, name: &str, tip: &str) -> gtk4::Button {
+/// A status icon that opens its Settings page (`page`) when clicked.
+fn tray_button(ctx: &Ctx, name: &str, tip: &str, page: &'static str) -> gtk4::Button {
     let b = gtk4::Button::new();
+    b.connect_clicked(move |_| {
+        crate::classic_menu::run_argv(&["glaze-settings", "--page", page]);
+    });
     b.add_css_class("glaze-tray-button");
     b.set_tooltip_text(Some(tip));
     b.set_child(Some(&icons::icon(
@@ -2061,6 +2167,48 @@ fn clock(pcfg: &PanelConfig, vertical: bool) -> gtk4::MenuButton {
     tick();
     glib::timeout_add_seconds_local(1, tick);
     button
+}
+
+/// Right-click on empty taskbar space (Windows 10): Show the desktop and
+/// Taskbar settings. Presses on buttons keep their own menus.
+fn bar_menu(ctx: &Ctx, row: &gtk4::Box, position: PanelPosition) {
+    let g = gtk4::GestureClick::new();
+    g.set_button(gtk4::gdk::BUTTON_SECONDARY);
+    let ctx = ctx.clone();
+    let weak = row.downgrade();
+    g.connect_pressed(move |g, _, x, y| {
+        let Some(row) = weak.upgrade() else { return };
+        let mut w = row.pick(x, y, gtk4::PickFlags::DEFAULT);
+        while let Some(cur) = w {
+            if cur == *row.upcast_ref::<gtk4::Widget>() {
+                break;
+            }
+            if cur.is::<gtk4::Button>() {
+                return;
+            }
+            w = cur.parent();
+        }
+        g.set_state(gtk4::EventSequenceState::Claimed);
+        let c = ctx.clone();
+        let entries = vec![
+            crate::menu::Entry::item(Some("desktop"), "Show the desktop", move || {
+                let Some(be) = &c.backend else { return };
+                if let Ok(ws) = be.windows() {
+                    for w in ws.iter().filter(|w| !w.minimized && w.workspace.is_some()) {
+                        let _ = be.minimize_window(&w.id);
+                    }
+                }
+                (c.refresh)();
+            }),
+            crate::menu::Entry::Separator,
+            crate::menu::Entry::item(Some("settings"), "Taskbar settings", || {
+                crate::classic_menu::run_argv(&["glaze-settings", "--page", "taskbar"]);
+            }),
+        ];
+        let at = gdk::Rectangle::new(x as i32, y as i32, 1, 1);
+        crate::menu::popup(&row, Some(at), popover_position(position), &ctx, entries);
+    });
+    row.add_controller(g);
 }
 
 fn show_desktop(ctx: &Ctx) -> gtk4::Button {

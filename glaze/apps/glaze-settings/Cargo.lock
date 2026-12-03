@@ -54,47 +54,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
-name = "glaze-common"
-version = "0.1.0"
-dependencies = [
- "glaze-design",
- "serde",
- "serde_json",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "glaze-design"
-version = "0.1.0"
-dependencies = [
- "serde",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "glaze-settings"
-version = "0.2.0"
-dependencies = [
- "glaze-common",
- "glaze-design",
- "glaze-wm",
- "gtk4",
- "serde",
- "serde_json",
- "toml 0.8.23",
- "toml_edit 0.22.27",
-]
-
-[[package]]
-name = "glaze-wm"
-version = "0.1.0"
-dependencies = [
- "glaze-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "field-offset"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -251,6 +210,48 @@ dependencies = [
  "libc",
  "system-deps",
  "windows-sys",
+]
+
+[[package]]
+name = "glaze-common"
+version = "0.1.0"
+dependencies = [
+ "glaze-design",
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
+ "xkbcommon",
+]
+
+[[package]]
+name = "glaze-design"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "glaze-settings"
+version = "0.2.0"
+dependencies = [
+ "glaze-common",
+ "glaze-design",
+ "glaze-wm",
+ "gtk4",
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
+ "toml_edit 0.22.27",
+]
+
+[[package]]
+name = "glaze-wm"
+version = "0.1.0"
+dependencies = [
+ "glaze-common",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -776,6 +777,22 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "xkbcommon"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d66ca9352cbd4eecbbc40871d8a11b4ac8107cfc528a6e14d7c19c69d0e1ac9"
+dependencies = [
+ "libc",
+ "xkeysym",
+]
+
+[[package]]
+name = "xkeysym"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "zmij"

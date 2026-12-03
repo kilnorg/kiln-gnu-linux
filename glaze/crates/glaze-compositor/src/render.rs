@@ -114,11 +114,8 @@ fn frame_elements(
     renderer: &mut GlesRenderer,
     out: &mut Vec<GlazeElement>,
     parts: &mut FrameParts,
-    title: Option<&smithay::backend::renderer::element::memory::MemoryRenderBuffer>,
-    prev_title: Option<(
-        &smithay::backend::renderer::element::memory::MemoryRenderBuffer,
-        f32,
-    )>,
+    title: Option<&crate::state::TitleBuffer>,
+    prev_title: Option<(&crate::state::TitleBuffer, f32)>,
     rest: glaze_wm::Rect,
     visual: Visual,
     focused: bool,
@@ -131,32 +128,40 @@ fn frame_elements(
     let vis = visual.rect;
     let g = FrameGeometry::for_outer(rest);
     // Focus change: the previous title bar fades out on top of the new one.
-    if let Some((buffer, a)) = prev_title {
+    // The title buffer is painted at the window's rest width; scale it as a
+    // whole into the moving title rect (src = the full buffer; without an
+    // explicit src Smithay crops the buffer to the destination size).
+    let full = |t: &crate::state::TitleBuffer| {
+        Some(smithay::utils::Rectangle::<f64, Logical>::from_size(
+            (f64::from(t.size.0), f64::from(t.size.1)).into(),
+        ))
+    };
+    if let Some((tb, a)) = prev_title {
         let tr = local(map_rect(&rest_f, &vis, g.title), off);
         let size: Size<i32, Logical> =
             (tr.w.round().max(1.0) as i32, tr.h.round().max(1.0) as i32).into();
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             Point::<f64, Physical>::from((tr.x * scale, tr.y * scale)),
-            buffer,
+            &tb.buffer,
             Some(visual.alpha * a),
-            None,
+            full(tb),
             Some(size),
             Kind::Unspecified,
         ) {
             out.push(GlazeElement::Memory(e));
         }
     }
-    if let Some(buffer) = title {
+    if let Some(tb) = title {
         let tr = local(map_rect(&rest_f, &vis, g.title), off);
         let size: Size<i32, Logical> =
             (tr.w.round().max(1.0) as i32, tr.h.round().max(1.0) as i32).into();
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             Point::<f64, Physical>::from((tr.x * scale, tr.y * scale)),
-            buffer,
+            &tb.buffer,
             Some(visual.alpha),
-            None,
+            full(tb),
             Some(size),
             Kind::Unspecified,
         ) {
@@ -334,34 +339,6 @@ pub fn output_elements(
         }
     }
 
-    // Alt+Tab switcher: centred on the primary output, above everything.
-    if let (Some((_, _, buf, (sw, sh))), Some(primary)) = (&state.switcher, state.output.as_ref()) {
-        if primary == output {
-            let d = state.motion.duration(crate::anim::durations::SWITCHER);
-            let t = if d.is_zero() {
-                1.0
-            } else {
-                (now.saturating_sub(state.switcher_since).as_secs_f64() / d.as_secs_f64()).min(1.0)
-            };
-            let t = crate::anim::Easing::OutCubic.apply(t);
-            let k = 0.96 + 0.04 * t;
-            let (w, h) = (f64::from(*sw) * k, f64::from(*sh) * k);
-            let x = (f64::from(output_geo.size.w) - w) / 2.0;
-            let y = (f64::from(output_geo.size.h) - h) / 2.0;
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
-                renderer,
-                Point::<f64, Physical>::from((x * scale, y * scale)),
-                buf,
-                Some(t as f32),
-                None,
-                Some((w.round() as i32, h.round() as i32).into()),
-                Kind::Unspecified,
-            ) {
-                out.push(GlazeElement::Memory(e));
-            }
-        }
-    }
-
     // Locked: the lock surface of this output and nothing else (the clear
     // colour is the paper background, also shown if the locker died).
     if state.locked {
@@ -392,6 +369,53 @@ pub fn output_elements(
         return out;
     }
 
+    // Drag-and-drop icon, under the pointer's hotspot.
+    if let Some(icon) = state.dnd_icon.as_ref().filter(|s| s.is_alive()) {
+        if pointer_here {
+            let p = state.pointer_location + state.dnd_icon_offset.to_f64();
+            out.extend(
+                render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<GlesRenderer>>(
+                    renderer,
+                    icon,
+                    phys((p.x - off.0, p.y - off.1), scale),
+                    scale,
+                    1.0,
+                    Kind::Unspecified,
+                )
+                .into_iter()
+                .map(GlazeElement::Surface),
+            );
+        }
+    }
+
+    // Alt+Tab switcher: centred on the primary output, above everything.
+    if let (Some((_, _, buf, (sw, sh))), Some(primary)) = (&state.switcher, state.output.as_ref()) {
+        if primary == output {
+            let d = state.motion.duration(crate::anim::durations::SWITCHER);
+            let t = if d.is_zero() {
+                1.0
+            } else {
+                (now.saturating_sub(state.switcher_since).as_secs_f64() / d.as_secs_f64()).min(1.0)
+            };
+            let t = crate::anim::Easing::OutCubic.apply(t);
+            let k = 0.96 + 0.04 * t;
+            let (w, h) = (f64::from(*sw) * k, f64::from(*sh) * k);
+            let x = (f64::from(output_geo.size.w) - w) / 2.0;
+            let y = (f64::from(output_geo.size.h) - h) / 2.0;
+            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                Point::<f64, Physical>::from((x * scale, y * scale)),
+                buf,
+                Some(t as f32),
+                None,
+                Some((w.round() as i32, h.round() as i32).into()),
+                Kind::Unspecified,
+            ) {
+                out.push(GlazeElement::Memory(e));
+            }
+        }
+    }
+
     let shadows = !state.motion.low_power;
     let popup_d = state.motion.duration(crate::anim::durations::POPUP);
     let popup_slide = crate::anim::popup_slide(&state.motion);
@@ -408,6 +432,11 @@ pub fn output_elements(
                 let Some(geo) = map.layer_geometry(l) else {
                     continue;
                 };
+                // The click catcher only takes input; its near-transparent
+                // full-screen buffer is never worth a blend.
+                if l.namespace().ends_with("-click-catcher") {
+                    continue;
+                }
                 // Toasts and other shell sheets (not the bar, the desktop
                 // or the full-screen click catcher): fade in and settle a
                 // few px when they first appear.
@@ -536,12 +565,22 @@ pub fn output_elements(
             continue;
         };
         let animating = entry.anim.is_some_and(|a| !a.is_done(now));
+        // A geometry glide (snap, maximise, tiling) scales the live buffer
+        // from the size the client has actually committed into the moving
+        // rect, so content always fills the frame, even while the client
+        // is still re-rendering at the new size.
+        // Software GL glides 1:1 at the final size instead (scaled
+        // textures are slow on llvmpipe).
+        let gliding = !motion.low_power
+            && entry
+                .anim
+                .is_some_and(|a| !a.is_done(now) && a.kind == crate::anim::AnimKind::Move);
         // Draw the frame around the buffer the client actually committed,
         // not the size we asked for: while a client catches up with a
         // resize (llvmpipe clients take 50-100 ms), frame and content stay
         // glued instead of showing gaps or clipped content. During an
         // interactive resize the edge opposite the dragged one stays put.
-        let rest = if animating {
+        let rest = if animating && !gliding {
             target
         } else {
             let ins = entry.insets(wm);
@@ -577,8 +616,7 @@ pub fn output_elements(
         });
         let morphing =
             running.is_some_and(|a| a.kind == crate::anim::AnimKind::Move) && entry.morph.is_some();
-        if running.is_some_and(|a| a.kind == crate::anim::AnimKind::Move) && !morphing {
-            // No snapshot: glide the live window at its final size (1:1).
+        if motion.low_power && running.is_some_and(|a| a.kind == crate::anim::AnimKind::Move) {
             visual.rect = RectF {
                 x: visual.rect.x.round(),
                 y: visual.rect.y.round(),
@@ -739,6 +777,11 @@ pub fn send_frames(state: &State, output: &Output, time: Duration) {
             });
         }
     }
+    if let Some(icon) = state.dnd_icon.as_ref().filter(|s| s.is_alive()) {
+        send_frames_surface_tree(icon, output, time, Some(Duration::ZERO), |_, _| {
+            Some(output.clone())
+        });
+    }
     for (o, lock) in &state.lock_surfaces {
         if o == output && lock.alive() {
             send_frames_surface_tree(
@@ -825,7 +868,7 @@ pub fn low_power_for(gl_renderer: &str) -> bool {
 
 /// Snapshot the textures of a window's surface tree (for its close
 /// animation). Must run before the surfaces are destroyed.
-pub fn capture_window(renderer: &GlesRenderer, window: &Window) -> Vec<GhostSurface> {
+pub fn capture_window(renderer: &mut GlesRenderer, window: &Window) -> Vec<GhostSurface> {
     let Some(root) = window.wl_surface() else {
         return Vec::new();
     };
@@ -835,12 +878,12 @@ pub fn capture_window(renderer: &GlesRenderer, window: &Window) -> Vec<GhostSurf
 
 /// Snapshot any surface tree (layer surfaces: menus, the start menu), with
 /// offsets relative to its origin.
-pub fn capture_surface(renderer: &GlesRenderer, root: &WlSurface) -> Vec<GhostSurface> {
+pub fn capture_surface(renderer: &mut GlesRenderer, root: &WlSurface) -> Vec<GhostSurface> {
     capture_tree(renderer, root, Point::from((0, 0)))
 }
 
 fn capture_tree(
-    renderer: &GlesRenderer,
+    renderer: &mut GlesRenderer,
     root: &WlSurface,
     geo_loc: Point<i32, Logical>,
 ) -> Vec<GhostSurface> {
@@ -881,7 +924,7 @@ fn capture_tree(
                     id: Id::new(),
                     texture,
                     context: context.clone(),
-                    offset: *loc + view.offset - geo_loc,
+                    offset: *loc - geo_loc,
                     size: view.dst,
                     scale: buffer_scale,
                     transform,

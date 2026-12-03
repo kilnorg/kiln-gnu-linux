@@ -372,6 +372,16 @@ mod transport {
                         // pass, to notice `shutdown`): no 20 Hz idle wake-ups.
                         wait_readable(&listener, 500);
                     }
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::Interrupted
+                                | std::io::ErrorKind::ConnectionAborted
+                                | std::io::ErrorKind::ConnectionReset
+                        ) =>
+                    {
+                        continue;
+                    }
                     Err(_) => break,
                 }
             }

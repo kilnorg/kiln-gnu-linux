@@ -66,14 +66,15 @@ pub fn load_or_discover(
     opts: DiscoverOptions,
     cache_path: &Path,
 ) -> (AppRegistry, CacheOutcome) {
+    let expected = signature::signature_with_options(dirs, &opts);
     if let Ok(mut cached) = CachedRegistry::load_from(cache_path) {
-        if cached.migrate() && cached.signature.is_valid_for(dirs) {
+        if cached.migrate() && cached.signature == expected {
             return (AppRegistry::from_entries(cached.apps), CacheOutcome::Hit);
         }
     }
 
     let registry = AppRegistry::discover_in(dirs, opts);
-    let cache = CachedRegistry::new(signature::signature(dirs), registry.apps().to_vec());
+    let cache = CachedRegistry::new(expected, registry.apps().to_vec());
     // Caching is an optimisation; never let it break discovery.
     let _ = cache.save_to(cache_path);
     (registry, CacheOutcome::Miss)

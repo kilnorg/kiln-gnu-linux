@@ -103,7 +103,7 @@ impl CursorCache {
             .min_by_key(|i| (i.size as i64 - self.size as i64).abs())?;
         let buffer = MemoryRenderBuffer::from_slice(
             &best.pixels_rgba,
-            Fourcc::Argb8888,
+            Fourcc::Abgr8888,
             (best.width as i32, best.height as i32),
             1,
             Transform::Normal,

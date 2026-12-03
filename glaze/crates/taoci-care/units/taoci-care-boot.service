@@ -8,7 +8,7 @@ Type=oneshot
 ExecStart=/usr/bin/taoci-care check
 SuccessExitStatus=1
 ProtectSystem=strict
-ReadWritePaths=/var/lib/dpkg /run/taoci
+ReadWritePaths=/var/lib/dpkg -/run/taoci
 
 [Install]
 WantedBy=multi-user.target

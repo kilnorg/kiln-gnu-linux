@@ -1,7 +1,7 @@
 //! taoci-care: `check` (report), `fix` (dry-run unless `--fix`), `status` (one line per check).
 use clap::{Parser, Subcommand};
-use taoci_care::*;
 use std::process::{Command, ExitCode};
+use taoci_care::*;
 
 #[derive(Parser)]
 #[command(
@@ -39,7 +39,7 @@ fn busy() -> bool {
             Command::new("pgrep")
                 .args(["-x", p])
                 .output()
-                .map_or(false, |o| o.status.success())
+                .is_ok_and(|o| o.status.success())
         })
 }
 
@@ -70,11 +70,15 @@ fn collect() -> (Vec<Finding>, Vec<String>, Vec<String>) {
     }
     let usage = run("journalctl", &["--disk-usage"]).and_then(|o| parse_journal_usage(&o));
     f.extend(journal_finding(usage, parse_journald_cap(&conf)));
-    let pk = run(
+    let pk: String = run(
         "dpkg-query",
-        &["-W", "-f", "${Package}\n", "linux-image-[0-9]*"],
+        &["-W", "-f", "${Status}\t${Package}\n", "linux-image-[0-9]*"],
     )
-    .unwrap_or_default();
+    .unwrap_or_default()
+    .lines()
+    .filter_map(|l| l.strip_prefix("install ok installed\t"))
+    .collect::<Vec<_>>()
+    .join("\n");
     let kernels = old_kernels(&pk, &run("uname", &["-r"]).unwrap_or_default());
     (f, holds, kernels)
 }
@@ -144,12 +148,7 @@ fn main() -> ExitCode {
                         c,
                         a.join(" ")
                     );
-                    if fix
-                        && !Command::new(c)
-                            .args(&a)
-                            .status()
-                            .map_or(false, |s| s.success())
-                    {
+                    if fix && !Command::new(c).args(&a).status().is_ok_and(|s| s.success()) {
                         eprintln!("failed: {c}");
                         return ExitCode::FAILURE;
                     }

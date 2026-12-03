@@ -2,7 +2,7 @@
 # Missing keys fall back to English — see locales/README.md.
 
 # Panel / taskbar
-panel.start = Start
+panel.start = Anwendungsstarter
 panel.show_desktop = Desktop anzeigen
 
 # Launcher

@@ -219,7 +219,7 @@ mod tests {
     fn tr_without_install_returns_english() {
         // No test installs ACTIVE (see `install_is_*`), so this is the source
         // catalogue path and is deterministic.
-        assert_eq!(tr(Keys::START), "Start");
+        assert_eq!(tr(Keys::START), "Launcher");
         assert_eq!(tr(Keys::NO_APPLICATIONS_FOUND), "No applications found");
     }
 

@@ -11,5 +11,5 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 NoNewPrivileges=true
-ReadWritePaths=/var/lib/dpkg /var/cache/apt /var/log/journal /run/taoci /var/lib/apt
+ReadWritePaths=/var/lib/dpkg /var/cache/apt -/var/log/journal -/run/taoci /var/lib/apt
 SuccessExitStatus=1

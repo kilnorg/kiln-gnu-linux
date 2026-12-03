@@ -4,12 +4,12 @@
 
 use gtk4 as gtk;
 use gtk4::prelude::*;
+use gtk4::{gio, glib};
 
 use crate::catalog::Page;
-use crate::store::Doc;
-use crate::sysinfo::{self, NetTool, SoundTool};
+use crate::sysinfo::{self, SoundTool};
 use crate::ui::widgets::{self, Card, PageBuilder};
-use crate::ui::{App, IconTone};
+use crate::ui::App;
 
 pub fn sound(app: &App) -> gtk::Widget {
     let page = PageBuilder::new(app, Page::Sound);
@@ -64,106 +64,55 @@ pub fn sound(app: &App) -> gtk::Widget {
 
 pub fn network(app: &App) -> gtk::Widget {
     let page = PageBuilder::new(app, Page::Network);
-    let card = Card::new("Connections", None);
-    match sysinfo::probe_network() {
-        None => {
-            let e = widgets::empty_state(
-                app,
-                "network-off",
-                "No network information",
-                "Neither NetworkManager (nmcli) nor iproute2 (ip) reported any interface.",
-            );
-            app.register("network.status", &e, &e);
-            app.register("network.wifi", &e, &e);
-            card.add(&e);
-        }
-        Some((tool, links, wifi)) => {
-            card.note.set_text(match tool {
-                NetTool::Nmcli => "Managed by NetworkManager.",
-                NetTool::Ip => "Read-only: NetworkManager (nmcli) is not installed, so connections are configured outside Glaze (systemd-networkd or ifupdown).",
-            });
-            card.note.set_visible(true);
-            let mut first = true;
-            for l in &links {
-                let state = if l.connection.is_empty() {
-                    l.state.clone()
-                } else {
-                    format!("{} · {}", l.state, l.connection)
-                };
-                let addrs = if l.addresses.is_empty() {
-                    "no address".to_string()
-                } else {
-                    l.addresses.join(", ")
-                };
-                let icon = if l.kind == "wifi" {
-                    "network-wifi"
-                } else {
-                    "network-wired"
-                };
-                let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                b.add_css_class("fs-row");
-                b.append(&app.icon(icon, 20, IconTone::Ink));
-                let v = gtk::Box::new(gtk::Orientation::Vertical, 2);
-                let t = gtk::Label::new(Some(&format!("{} ({})", l.device, l.kind)));
-                t.add_css_class("fs-row-title");
-                t.set_xalign(0.0);
-                let s = gtk::Label::new(Some(&format!("{state} — {addrs}")));
-                s.add_css_class("fs-row-sub");
-                s.set_xalign(0.0);
-                s.set_selectable(true);
-                v.append(&t);
-                v.append(&s);
-                b.append(&v);
-                if first {
-                    app.register("network.status", &b, &b);
-                    first = false;
-                }
-                card.add(&b);
+    page.add(&super::radios::wifi(app).frame);
+    let card = Card::new("Wired connections", Some("Checking…"));
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    app.register("network.status", &card.frame, &card.frame);
+    card.add(&list);
+    let note = card.note.downgrade();
+    list.connect_map(move |list| {
+        let list = list.downgrade();
+        let note = note.clone();
+        glib::spawn_future_local(async move {
+            let links = gio::spawn_blocking(|| {
+                sysinfo::probe_network()
+                    .map(|(_, links)| links)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|link| {
+                        link.kind == "ethernet"
+                            && !std::path::Path::new("/sys/class/net")
+                                .join(&link.device)
+                                .join("wireless")
+                                .exists()
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default();
+            let (Some(list), Some(note)) = (list.upgrade(), note.upgrade()) else {
+                return;
+            };
+            while let Some(child) = list.first_child() {
+                list.remove(&child);
             }
-            if links.is_empty() {
-                let e = widgets::empty_state(
-                    app,
-                    "network-off",
-                    "No interfaces",
-                    "Only the loopback interface exists.",
-                );
-                app.register("network.status", &e, &e);
-                card.add(&e);
+            note.set_text("No wired connections found.");
+            note.set_visible(links.is_empty());
+            for link in links {
+                let name = if link.connection.is_empty() {
+                    &link.device
+                } else {
+                    &link.connection
+                };
+                let detail = if link.addresses.is_empty() {
+                    "Disconnected".into()
+                } else {
+                    link.addresses.join(", ")
+                };
+                list.append(&widgets::info_row(name, &detail));
             }
-            match wifi {
-                Some(on) => {
-                    let sw = gtk::Switch::new();
-                    sw.set_active(on);
-                    let r = widgets::row(
-                        app,
-                        "network.wifi",
-                        Some("Turns the wireless radio on or off (nmcli radio wifi)."),
-                        &sw,
-                    );
-                    let err = r.error.clone();
-                    sw.connect_active_notify(move |s| {
-                        match sysinfo::act(
-                            "nmcli",
-                            &["radio", "wifi", if s.is_active() { "on" } else { "off" }],
-                        ) {
-                            Ok(()) => err.set_visible(false),
-                            Err(e) => {
-                                err.set_text(&e);
-                                err.set_visible(true);
-                            }
-                        }
-                    });
-                    card.add(&r.root);
-                }
-                None => {
-                    let l = gtk::Label::new(Some("Needs NetworkManager"));
-                    l.add_css_class("fs-row-sub");
-                    let r = widgets::row(app, "network.wifi", None, &l);
-                    card.add(&r.root);
-                }
-            }
-        }
-    }
+        });
+    });
     page.add(&card.frame);
     page.finish()
 }
@@ -210,19 +159,5 @@ pub fn power(app: &App) -> gtk::Widget {
         }
     }
     page.add(&card.frame);
-    let saving = Card::new(
-        "Energy saving",
-        Some("Sleep, restart and shut down are in the Start menu's power row."),
-    );
-    let r = widgets::switch(
-        app,
-        "power.saving",
-        Doc::Main,
-        "appearance.reduced_effects",
-        app.cfg().appearance.reduced_effects,
-        Some("Flat fills without paper texture or shadows: less drawing on battery and on software rendering. Same switch as Appearance › Reduced effects."),
-    );
-    saving.add(&r.root);
-    page.add(&saving.frame);
     page.finish()
 }

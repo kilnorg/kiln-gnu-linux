@@ -426,7 +426,7 @@ impl Shell {
                 continue;
             }
             let pcfg = ctx.cfg.panel.for_monitor(&connector);
-            let (content, parts) = panel_ui::build(&ctx, &pcfg);
+            let (content, parts) = panel_ui::build(&ctx, &pcfg, monitor.as_ref());
             let window = self.create_panel_window(&ctx, &pcfg, monitor.as_ref(), &content);
             let panel = parts.into_panel(window, connector.clone(), pcfg.position);
             if let Some(ws) = self.windows.borrow().as_ref() {
@@ -866,6 +866,23 @@ impl Shell {
         shown: Option<PathBuf>,
         orientation: glaze_common::wallpaper::Orientation,
     ) {
+        // Once the desktop is up, decode the other scheme's variant too.
+        let cfg = self.cfg();
+        let st = stack.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_secs(4), move || {
+            let other = match cfg.appearance.scheme {
+                glaze_common::config::ColorScheme::Light => glaze_common::config::ColorScheme::Dark,
+                glaze_common::config::ColorScheme::Dark => glaze_common::config::ColorScheme::Light,
+            };
+            if let Some(p) = glaze_common::wallpaper::resolve(
+                &cfg,
+                other,
+                orientation,
+                &glaze_common::wallpaper::search_dirs(),
+            ) {
+                crate::desktop_ui::preload_wallpaper(&st, &p);
+            }
+        });
         *self.desktop.borrow_mut() = Some(DesktopWall {
             stack,
             shown,
@@ -902,6 +919,25 @@ impl Shell {
         );
         crate::desktop_ui::set_wallpaper(&d.stack, path.as_deref(), fade);
         d.shown = path;
+        self.preload_other_scheme(&cfg, d);
+    }
+
+    /// Decode the other light/dark variant now, so the next scheme switch
+    /// fades immediately instead of waiting for a decode.
+    fn preload_other_scheme(&self, cfg: &GlazeConfig, d: &DesktopWall) {
+        use glaze_common::config::ColorScheme;
+        let other = match cfg.appearance.scheme {
+            ColorScheme::Light => ColorScheme::Dark,
+            ColorScheme::Dark => ColorScheme::Light,
+        };
+        if let Some(p) = glaze_common::wallpaper::resolve(
+            cfg,
+            other,
+            d.orientation,
+            &glaze_common::wallpaper::search_dirs(),
+        ) {
+            crate::desktop_ui::preload_wallpaper(&d.stack, &p);
+        }
     }
 
     /// `scheme_mode = "auto"`: re-check the time every minute and switch

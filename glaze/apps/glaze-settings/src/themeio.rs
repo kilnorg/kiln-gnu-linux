@@ -14,10 +14,12 @@
 use std::path::{Path, PathBuf};
 
 use glaze_common::config::GlazeConfig;
+use glaze_common::config_check::resolve_tokens;
 use glaze_design::overrides::{ThemeOverrides, THEME_SCHEMA};
-use glaze_design::Issue;
+use glaze_design::{ColorScheme, Issue, ThemeRole};
 use toml::Value;
 
+use crate::store::{Change, Doc};
 use crate::validate;
 
 fn merge(into: &mut toml::Table, from: &toml::Table) {
@@ -41,6 +43,19 @@ fn table_at<'a>(t: &'a mut toml::Table, key: &str) -> &'a mut toml::Table {
     }
 }
 
+/// Replace colour edits when the user selects a different theme.
+pub fn clear_colour_overrides(changes: &mut Vec<Change>) {
+    changes.push(Change::Remove(Doc::Main, "appearance.accent".into()));
+    for suffix in ["", ".light", ".dark"] {
+        for role in ["canvas", "panel", "accent", "accent_text"] {
+            changes.push(Change::Remove(
+                Doc::Main,
+                format!("appearance.overrides.palette{suffix}.{role}"),
+            ));
+        }
+    }
+}
+
 /// Build a theme document from the current configuration. `theme_file_src`
 /// is the text of the active theme file, when there is one.
 pub fn export(cfg: &GlazeConfig, name: &str, theme_file_src: Option<&str>) -> String {
@@ -50,10 +65,18 @@ pub fn export(cfg: &GlazeConfig, name: &str, theme_file_src: Option<&str>) -> St
     if let Some(o) = &cfg.appearance.overrides {
         merge(&mut doc, o);
     }
-    let a = &cfg.appearance;
-    if let Some(acc) = &a.accent {
-        table_at(&mut doc, "palette").insert("accent".into(), Value::String(acc.clone()));
+    let mut theme_config = cfg.clone();
+    theme_config.appearance.amoled = false;
+    let palette = table_at(&mut doc, "palette");
+    for (key, scheme) in [("light", ColorScheme::Light), ("dark", ColorScheme::Dark)] {
+        theme_config.appearance.scheme = scheme;
+        let tokens = resolve_tokens(&theme_config, theme_file_src).0;
+        let colours = table_at(palette, key);
+        for role in ThemeRole::ALL {
+            colours.insert(role.key().into(), tokens.palette.get(role).to_hex().into());
+        }
     }
+    let a = &cfg.appearance;
     if let Some(r) = a.radius {
         let m = table_at(&mut doc, "metrics");
         m.insert("control_radius".into(), Value::Integer(r as i64));
@@ -154,8 +177,13 @@ pub fn destination(dir: &Path, name: &str, contents: &str) -> PathBuf {
             format!("{slug}-{n}")
         };
         let p = dir.join(format!("{stem}.toml"));
-        match std::fs::read_to_string(&p) {
-            Ok(existing) if existing == contents => return p,
+        match std::fs::symlink_metadata(&p) {
+            Ok(meta)
+                if meta.is_file()
+                    && std::fs::read_to_string(&p).is_ok_and(|existing| existing == contents) =>
+            {
+                return p;
+            }
             Ok(_) => n += 1,
             Err(_) => return p,
         }
@@ -177,7 +205,7 @@ pub fn installed() -> Vec<(String, PathBuf)> {
         let mut files: Vec<PathBuf> = rd
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .filter(|p| p.extension().is_some_and(|x| x == "toml") && p.is_file())
             .collect();
         files.sort();
         for p in files {
@@ -219,13 +247,15 @@ mod tests {
         assert_eq!(o.float_metrics.get("stroke_width"), Some(&1.25));
         assert_eq!(o.shadow_strength, Some(0.5));
         assert_eq!(o.display_family.as_deref(), Some("\"Noto Serif\""));
-        assert_eq!(
-            o.palette_any.get("accent").map(|c| c.to_hex()),
-            Some("#5b7f6a".into())
-        );
+        for colours in [&o.palette_light, &o.palette_dark] {
+            assert_eq!(
+                colours.get("accent").map(|c| c.to_hex()),
+                Some("#5b7f6a".into())
+            );
+        }
         // meta comes first.
         let meta = text.find("[meta]").unwrap();
-        assert!(text.find("[palette]").unwrap() > meta);
+        assert!(text.find("[palette.").unwrap() > meta);
     }
 
     #[test]
@@ -239,6 +269,32 @@ mod tests {
         assert_eq!(o.name.as_deref(), Some("New"));
         assert_eq!(o.base, Some(glaze_design::ThemeKind::Classic));
         assert!(o.palette_dark.contains_key("border"));
+    }
+
+    #[test]
+    fn export_keeps_the_edited_colours_in_each_scheme() {
+        let mut cfg: GlazeConfig = toml::from_str(
+            "[appearance]\naccent = '#345678'\n[appearance.overrides.palette]\npanel = '#465464'\n[appearance.overrides.palette.dark]\ncanvas = '#1f282d'",
+        )
+        .unwrap();
+        let source = include_str!("../../../themes/tide.toml");
+        let exported = export(&cfg, "My colours", Some(source));
+        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            cfg.appearance.scheme = scheme;
+            let expected = resolve_tokens(&cfg, Some(source)).0;
+            let defaults = GlazeConfig {
+                appearance: glaze_common::config::AppearanceConfig {
+                    scheme,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let actual = resolve_tokens(&defaults, Some(&exported)).0;
+            assert_eq!(actual.palette.accent, expected.palette.accent);
+            assert_eq!(actual.palette.accent_text, expected.palette.accent_text);
+            assert_eq!(actual.palette.canvas, expected.palette.canvas);
+            assert_eq!(actual.palette.panel, expected.palette.panel);
+        }
     }
 
     #[test]

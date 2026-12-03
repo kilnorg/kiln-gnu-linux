@@ -70,9 +70,11 @@ pub struct DirSignature {
 /// A signature over the whole ordered set of application directories.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signature {
-    /// One entry per applications directory, sorted by path so the result does
-    /// not depend on the order the caller handed the directories over.
+    /// One entry per applications directory, in precedence order.
     pub dirs: Vec<DirSignature>,
+    /// Hash of the `DiscoverOptions` used to build the cached registry.
+    #[serde(default)]
+    pub options_hash: Option<u64>,
 }
 
 impl Signature {
@@ -82,16 +84,49 @@ impl Signature {
     pub fn is_valid_for(&self, dirs: &[PathBuf]) -> bool {
         *self == signature(dirs)
     }
+
+    /// True when both `dirs` (in precedence order) and `opts` still match.
+    pub fn is_valid_for_options(
+        &self,
+        dirs: &[PathBuf],
+        opts: &glaze_service::registry::DiscoverOptions,
+    ) -> bool {
+        *self == signature_with_options(dirs, opts)
+    }
 }
 
-/// Compute a [`Signature`] for the given XDG data directories.
+/// Compute a [`Signature`] for the given XDG data directories in precedence order.
 pub fn signature(dirs: &[PathBuf]) -> Signature {
-    let mut out: Vec<DirSignature> = dirs.iter().map(|d| dir_signature(d)).collect();
-    out.sort_by(|a, b| a.applications_dir.cmp(&b.applications_dir));
-    // Collapse a directory listed more than once so ordering quirks in the
-    // caller's list cannot invalidate an otherwise identical cache.
-    out.dedup();
-    Signature { dirs: out }
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(dirs.len());
+    for d in dirs {
+        let ds = dir_signature(d);
+        if seen.insert(ds.applications_dir.clone()) {
+            out.push(ds);
+        }
+    }
+    Signature {
+        dirs: out,
+        options_hash: None,
+    }
+}
+
+/// Compute a [`Signature`] incorporating both `dirs` (in precedence order) and `opts`.
+pub fn signature_with_options(
+    dirs: &[PathBuf],
+    opts: &glaze_service::registry::DiscoverOptions,
+) -> Signature {
+    let mut sig = signature(dirs);
+    let mut hasher = Fnv::new();
+    hasher.write_u64(u64::from(opts.include_no_display));
+    hasher.write_u64(u64::from(opts.check_try_exec));
+    hasher.write_field(opts.locale.as_bytes());
+    hasher.write_u64(opts.current_desktops.len() as u64);
+    for desktop in &opts.current_desktops {
+        hasher.write_field(desktop.as_bytes());
+    }
+    sig.options_hash = Some(hasher.finish());
+    sig
 }
 
 fn dir_signature(data_dir: &Path) -> DirSignature {
@@ -275,15 +310,20 @@ mod tests {
     }
 
     #[test]
-    fn order_of_directories_does_not_matter() {
+    fn order_of_directories_is_preserved() {
         let a = temp_dir("sig-order-a");
         let b = temp_dir("sig-order-b");
         write(&a, "applications/a.desktop", "[Desktop Entry]\nName=A\n");
         write(&b, "applications/b.desktop", "[Desktop Entry]\nName=B\n");
 
-        assert_eq!(
+        assert_ne!(
             signature(&[a.clone(), b.clone()]),
             signature(&[b.clone(), a.clone()])
+        );
+        // Duplicate directories keep their first occurrence.
+        assert_eq!(
+            signature(&[a.clone(), b.clone(), a.clone()]),
+            signature(&[a.clone(), b.clone()])
         );
 
         cleanup(&a);
