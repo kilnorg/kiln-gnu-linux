@@ -96,7 +96,7 @@ Presentation {
 
     TaociSlide {
         heading: "Installing Taoci GNU/Linux"
-        body: "This is the same system you tried in the live session, Debian with the Glaze desktop. The installer is copying it to your disk now."
+        body: "This is the same system you tried in the live session, Debian testing with the Glaze desktop. The installer is copying it to your disk now."
     }
     TaociSlide {
         heading: "The Glaze desktop"

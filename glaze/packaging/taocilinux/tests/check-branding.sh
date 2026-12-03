@@ -39,7 +39,7 @@ osr() {  # file
     done
   fi
   [ -z "$(v CPE_NAME)" ] || bad "$f: CPE_NAME must be unset"
-  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (trixie) must be kept for third-party repos"
+  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (the Debian testing codename, forky) must be set for third-party repos"
   sed -n 's/^PRETTY_NAME=//p;s/^NAME=//p' "$f" | grep -qi debian && bad "$f: NAME/PRETTY_NAME contain Debian"
 }
 

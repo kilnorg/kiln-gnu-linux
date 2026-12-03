@@ -1,9 +1,9 @@
-# Taoci GNU/Linux x86_64 ISO builder: Debian 13 (trixie) amd64 with everything needed to
+# Taoci GNU/Linux x86_64 ISO builder: Debian testing (forky) amd64, the same base as the image (the binaries it compiles must link against forky's libraries) with everything needed to
 #   1. compile Glaze (Rust) and the Taoci apps (C, Vala, C++, Rust, Python), and
 #   2. run live-build to produce the hybrid BIOS+UEFI live ISO.
 # Build:  docker build --platform linux/amd64 -t taoci-builder build/x86
 # Use via build/x86/build-iso.sh (see build/README.md). Needs `docker run --privileged` (debootstrap/live-build mount filesystems).
-FROM --platform=linux/amd64 debian:13
+FROM --platform=linux/amd64 debian:forky
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 \
     RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH

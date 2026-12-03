@@ -1,5 +1,7 @@
 # Taoci GNU/Linux: first-class driver support
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](../adr/ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 Status: design proposal. Nothing here is implemented. Facts marked **(verify)** were not confirmed against a primary source and need a check before work starts. Package versions were read from tracker.debian.org on 2026-11-18.
 
 Scope: proprietary and non-free hardware support on a Debian 13 (trixie) base, with a newer-than-stable software track. Covers Nvidia, AMD/Intel firmware, Wi-Fi, Bluetooth, fingerprint, printers/scanners, webcams, codecs, microcode, an offline payload on the ISO, hardware detection, the Taoci Driver Manager, Calamares integration, live-session boot behaviour, and kernel updates.

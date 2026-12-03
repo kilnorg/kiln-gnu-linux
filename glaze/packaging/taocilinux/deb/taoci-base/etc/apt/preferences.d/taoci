@@ -1,0 +1,10 @@
+# Taoci GNU/Linux follows Debian testing (forky). Taoci's packages compete with Debian's at the default
+# priority: Taoci builds carry a +taoci / taociN version suffix, so the higher version wins and a newer
+# Debian upload (a security fix, say) is never shadowed. Unstable and experimental are never mixed in.
+Package: *
+Pin: release a=unstable
+Pin-Priority: -1
+
+Package: *
+Pin: release a=experimental
+Pin-Priority: -1

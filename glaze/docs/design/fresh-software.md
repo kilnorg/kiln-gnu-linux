@@ -1,5 +1,7 @@
 # Taoci fresh-software strategy
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](../adr/ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 Status: design, 2026-11-18. Nothing here is built or run yet. Not committed.
 Scope: how Taoci GNU/Linux (Debian 13 "trixie" base) ships software newer than Debian stable without breaking the base.
 

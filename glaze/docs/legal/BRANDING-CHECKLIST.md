@@ -7,7 +7,7 @@ Automated: `packaging/taocilinux/tests/check-branding.sh [--rootfs DIR] [--iso-t
 |---|---|---|---|
 | L1 | Debian marks: "Taoci GNU/Linux, based on Debian" only; never "Debian Taoci"; no swirl; no `desktop-base` | `check-branding.sh` (packaging, rootfs, ISO boot menus); add website + ISO volume label | script done; `docs/legal/TRADEMARKS.md` TODO |
 | L2 | "Taoci" name search (USPTO/EUIPO/WIPO, classes 9, 42) | manual, before first public ISO | open |
-| L3 | os-release: `ID=taoci`, `ID_LIKE=debian`, `VERSION_ID`, `HOME_URL`, `SUPPORT_URL`, `BUG_REPORT_URL`, `LOGO=taoci-logo`, no `CPE_NAME`, keep `VERSION_CODENAME=trixie` | `check-branding.sh --rootfs` | script done |
+| L3 | os-release: `ID=taoci`, `ID_LIKE=debian`, `VERSION_ID`, `HOME_URL`, `SUPPORT_URL`, `BUG_REPORT_URL`, `LOGO=taoci-logo`, no `CPE_NAME`, keep `VERSION_CODENAME` = the Debian testing codename (`forky`) | `check-branding.sh --rootfs` | script done |
 | L4 | Codecs: no `x265`, `libfdk-aac`; counsel on HEVC | `docs/legal/CODECS.md` | TODO |
 | L5 | Non-free firmware/Nvidia licence notice before install | Driver Manager | open |
 | L6 | Fonts OFL only, no Microsoft fonts | package-list review | open |
