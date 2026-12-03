@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Build the Kiln GNU/Linux x86_64 live ISO.
+# Build the Taoci GNU/Linux x86_64 live ISO.
 #
 #   build/x86/build-iso.sh [--slim] [--keep-work] [--no-cache]
 #
-# On the HOST (any Linux, WSL2, Git Bash with Docker Desktop): builds the Docker image `kiln-builder` from
+# On the HOST (any Linux, WSL2, Git Bash with Docker Desktop): builds the Docker image `taoci-builder` from
 # build/x86/Dockerfile, then runs this same script inside it with `docker run --privileged`.
-# Inside the container (--in-container, done for you): stage 1 compiles Glaze and the Kiln apps, stage 2 runs live-build.
+# Inside the container (--in-container, done for you): stage 1 compiles Glaze and the Taoci apps, stage 2 runs live-build.
 #
-# Output: ./out/kiln-gnulinux-amd64[-slim].iso and ./out/<iso>.sha256   (./out is relative to the repo root).
-# Environment: KILN_OUT (output dir), KILN_ISO_VARIANT=slim (same as --slim), KILN_DOCKER (docker command, default: docker)
+# Output: ./out/taoci-gnulinux-amd64[-slim].iso and ./out/<iso>.sha256   (./out is relative to the repo root).
+# Environment: TAOCI_OUT (output dir), TAOCI_ISO_VARIANT=slim (same as --slim), TAOCI_DOCKER (docker command, default: docker)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SLIM=0; KEEP=0; NOCACHE=0; INSIDE=0
-[ "${KILN_ISO_VARIANT:-}" = slim ] && SLIM=1
+[ "${TAOCI_ISO_VARIANT:-}" = slim ] && SLIM=1
 for a in "$@"; do
   case "$a" in
     --slim) SLIM=1 ;;
@@ -24,27 +24,27 @@ for a in "$@"; do
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
-log() { printf '\n\033[1;34m[kiln-iso]\033[0m %s\n' "$*"; }
+log() { printf '\n\033[1;34m[taoci-iso]\033[0m %s\n' "$*"; }
 
 # --------------------------------------------------------------------------------------------- host side
 if [ "$INSIDE" = 0 ]; then
-  DOCKER="${KILN_DOCKER:-docker}"
-  OUT="${KILN_OUT:-$ROOT/out}"
+  DOCKER="${TAOCI_DOCKER:-docker}"
+  OUT="${TAOCI_OUT:-$ROOT/out}"
   command -v "$DOCKER" >/dev/null || { echo "docker not found (install Docker Desktop with the WSL2 backend, or docker.io on Linux)" >&2; exit 1; }
   mkdir -p "$OUT"
   log "building the builder image (linux/amd64); first run downloads about 1.5 GB and takes 10-20 minutes"
   bargs=(); [ "$NOCACHE" = 1 ] && bargs+=(--no-cache)
-  "$DOCKER" build --platform linux/amd64 "${bargs[@]}" -t kiln-builder "$ROOT/build/x86"
+  "$DOCKER" build --platform linux/amd64 "${bargs[@]}" -t taoci-builder "$ROOT/build/x86"
   log "running the build (privileged: live-build needs to mount filesystems). Expect 40-120 minutes."
   # Source is mounted read-only and copied inside, so Windows/NTFS bind-mount quirks never touch the build.
-  # Named volumes keep the work tree and the crate registry between runs (docker volume rm kiln-work kiln-cargo to reset).
+  # Named volumes keep the work tree and the crate registry between runs (docker volume rm taoci-work taoci-cargo to reset).
   "$DOCKER" run --rm --privileged --platform linux/amd64 \
     -v "$ROOT":/src:ro \
     -v "$OUT":/out \
-    -v kiln-work:/work \
-    -v kiln-cargo-registry:/opt/cargo/registry -v kiln-cargo-git:/opt/cargo/git \
-    -e KILN_ISO_VARIANT="$([ "$SLIM" = 1 ] && echo slim)" -e KILN_KEEP="$KEEP" \
-    kiln-builder bash /src/build/x86/build-iso.sh --in-container
+    -v taoci-work:/work \
+    -v taoci-cargo-registry:/opt/cargo/registry -v taoci-cargo-git:/opt/cargo/git \
+    -e TAOCI_ISO_VARIANT="$([ "$SLIM" = 1 ] && echo slim)" -e TAOCI_KEEP="$KEEP" \
+    taoci-builder bash /src/build/x86/build-iso.sh --in-container
   log "done: $OUT"
   ls -l "$OUT" | sed 's/^/    /'
   exit 0
@@ -55,7 +55,7 @@ fi
 [ "$(dpkg --print-architecture)" = amd64 ] || { echo "builder must be amd64 (got $(dpkg --print-architecture)); use --platform linux/amd64" >&2; exit 1; }
 SRC=/src; WORK=/work/tree; OUT=/out
 [ -d "$SRC/glaze" ] || { echo "$SRC/glaze missing: mount the repo at /src" >&2; exit 1; }
-[ "${KILN_KEEP:-0}" = 1 ] && KEEP=1
+[ "${TAOCI_KEEP:-0}" = 1 ] && KEEP=1
 mkdir -p "$OUT" /work
 
 log "copying sources to $WORK"
@@ -80,17 +80,17 @@ ln -sfn /work/target-root/release "$WORK/glaze/target/release"
 ln -sfn /work/target-shell/release "$WORK/glaze/apps/glaze-shell/target/release"
 ln -sfn /work/target-settings/release "$WORK/glaze/apps/glaze-settings/target/release"
 
-# ---- stage 1b: Kiln apps (kiln-apps/build-all.sh logic; build deps are already in the image)
-log "stage 1b: Kiln apps (Files, Terminal, Text, Calculator, Monitor, Viewer, Store)"
-export KILN_SKIP_DEPS=1 BUILD=/work/kiln-apps-build JOBS="$(nproc)"
+# ---- stage 1b: Taoci apps (taoci-apps/build-all.sh logic; build deps are already in the image)
+log "stage 1b: Taoci apps (Files, Terminal, Text, Calculator, Monitor, Viewer, Store)"
+export TAOCI_SKIP_DEPS=1 BUILD=/work/taoci-apps-build JOBS="$(nproc)"
 mkdir -p "$BUILD"
-bash "$WORK/kiln-apps/build-all.sh"
+bash "$WORK/taoci-apps/build-all.sh"
 
 # ---- stage 2: stage the tree into the live-build config and build the ISO
 log "stage 2: live-build (amd64)"
-IMG="$WORK/glaze/packaging/kilnlinux/image"
-GLAZE_REPO="$WORK/glaze" GLAZE_PREFIX=/nonexistent KILN_LOCAL=/usr/local bash "$IMG/stage.sh"
-export KILN_ARCH=amd64 KILN_ISO_WORK=/work/iso KILN_ISO_OUT="$OUT" KILN_NO_LOCK=1 KILN_MIN_FREE_GB=14
-bargs=(); [ "${KILN_ISO_VARIANT:-}" = slim ] && bargs+=(--slim); [ "$KEEP" = 1 ] && bargs+=(--keep)
+IMG="$WORK/glaze/packaging/taocilinux/image"
+GLAZE_REPO="$WORK/glaze" GLAZE_PREFIX=/nonexistent TAOCI_LOCAL=/usr/local bash "$IMG/stage.sh"
+export TAOCI_ARCH=amd64 TAOCI_ISO_WORK=/work/iso TAOCI_ISO_OUT="$OUT" TAOCI_NO_LOCK=1 TAOCI_MIN_FREE_GB=14
+bargs=(); [ "${TAOCI_ISO_VARIANT:-}" = slim ] && bargs+=(--slim); [ "$KEEP" = 1 ] && bargs+=(--keep)
 bash "$IMG/build.sh" "${bargs[@]}"
 log "ISO written to $OUT"

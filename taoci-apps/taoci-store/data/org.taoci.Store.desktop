@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Taoci Store
+GenericName=Software
+Comment=Browse and install apps from Debian and Flathub
+Exec=taoci-store
+Icon=org.taoci.Store
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.taoci.Store
+Categories=GTK;System;PackageManager;
+Keywords=software;store;install;apps;apt;flatpak;flathub;

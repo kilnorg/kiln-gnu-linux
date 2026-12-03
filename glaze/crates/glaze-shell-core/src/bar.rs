@@ -95,8 +95,8 @@ pub fn find_app<'a>(app_id: &str, apps: &'a [AppEntry]) -> Option<&'a AppEntry> 
         })
         .or_else(|| {
             // Reverse-DNS app ids against dashed desktop ids:
-            // `org.glaze.Settings` ~ `glaze-settings`, `org.kiln.Terminal` ~
-            // `kiln-terminal` (compare the last two segments, letters only).
+            // `org.glaze.Settings` ~ `glaze-settings`, `org.taoci.Terminal` ~
+            // `taoci-terminal` (compare the last two segments, letters only).
             let squash = |s: &str| -> String {
                 s.chars()
                     .filter(|c| c.is_ascii_alphanumeric())
@@ -390,11 +390,11 @@ const DEFAULT_PIN_CATEGORIES: &[(&str, &[&str])] = &[
     ),
     (
         "FileManager",
-        &["org.kiln.Files", "thunar", "org.gnome.Nautilus", "pcmanfm", "nemo"],
+        &["org.taoci.Files", "thunar", "org.gnome.Nautilus", "pcmanfm", "nemo"],
     ),
     (
         "TerminalEmulator",
-        &["org.kiln.Terminal", "foot", "org.gnome.Console", "kitty", "alacritty"],
+        &["org.taoci.Terminal", "foot", "org.gnome.Console", "kitty", "alacritty"],
     ),
     ("Settings", &["glaze-settings"]),
 ];
@@ -678,11 +678,11 @@ mod tests {
                 "glaze-settings"
             ]
         );
-        with_settings.push(app("org.kiln.Files", "Kiln Files", &["FileManager"]));
-        with_settings.push(app("org.kiln.Terminal", "Kiln Terminal", &["TerminalEmulator"]));
+        with_settings.push(app("org.taoci.Files", "Taoci Files", &["FileManager"]));
+        with_settings.push(app("org.taoci.Terminal", "Taoci Terminal", &["TerminalEmulator"]));
         assert_eq!(
             effective_pins(&[], true, &with_settings),
-            vec!["firefox-esr", "org.kiln.Files", "org.kiln.Terminal", "glaze-settings"]
+            vec!["firefox-esr", "org.taoci.Files", "org.taoci.Terminal", "glaze-settings"]
         );
         assert!(effective_pins(&[], false, &apps).is_empty());
         let user = vec!["vim".to_string(), "vim".to_string(), " ".to_string()];

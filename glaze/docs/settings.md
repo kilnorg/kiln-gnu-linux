@@ -1,6 +1,6 @@
 # Glaze Settings (`apps/glaze-settings`)
 
-The settings application for Glaze on Kiln GNU/Linux. It is native GTK4 with no
+The settings application for Glaze on Taoci GNU/Linux. It is native GTK4 with no
 libadwaita. Its structure follows the Windows 2000 Control Panel: categories in a
 sidebar and one page per area. It uses the flat cut-paper look: paper cards,
 1 px warm hairlines, small radii, terracotta accent, serif headings and Inter
@@ -29,7 +29,7 @@ Wayland display), the app prints
 | Category | Page | Controls |
 |---|---|---|
 | Personalise | Appearance | Clay or Classic; Light, Dark or Automatic; theme file; accent (swatches, colour picker, hex, with a contrast warning); corner radius; stroke weight; shadow strength; paper texture set and intensity (including none); reduced effects; icon style; fonts; interface scale |
-| | Wallpaper | Grid of sets from `assets/wallpapers/manifest.toml` (paper-hills default, terracotta-waves, hills-hard-edge, kiln, draft, margin, night-paper, classic-teal) with thumbnails; custom image; light/dark variant; fit; per-monitor set; desktop icons |
+| | Wallpaper | Grid of sets from `assets/wallpapers/manifest.toml` (paper-hills default, terracotta-waves, hills-hard-edge, taoci, draft, margin, night-paper, classic-teal) with thumbnails; custom image; light/dark variant; fit; per-monitor set; desktop icons |
 | | Animation | Live motion preview; style (smooth, snappy, off); speed; reduce motion; stop-motion mode (disabled, "coming later"); frame-time logging |
 | Desktop | Taskbar | Edge, density, height, auto-hide, button style, label mode, grouping, suggested pins, section order, tray items, clock (24 h, seconds, date and its format), float/tile toggle visibility and scope, per-monitor overrides |
 | | Start menu | Cascading or compact grid, brand strip, icon size, anchor, width and height, pinned-apps editor, grid columns, recent apps, search result limit, power row |
@@ -39,7 +39,7 @@ Wayland display), the app prints
 | | Network | NetworkManager devices and addresses (`nmcli`); Wi-Fi radio switch |
 | | Power | Batteries from `/sys/class/power_supply` (or a "No battery" state); reduced effects |
 | | Default apps | Browser, file manager, text editor, image viewer, document viewer and mail, written to `~/.config/mimeapps.list` (XDG). Without an explicit default, the app GIO would pick is shown as "(system choice)". Glaze terminal choice |
-| | About | Distro-aware logo (Kiln lockup on Kiln, Glaze mark elsewhere, `[branding]` override, see `docs/branding.md`); OS, kernel, CPU, memory, host, display server, GTK; Glaze and settings versions; licences; config file paths; reset all |
+| | About | Distro-aware logo (Taoci lockup on Taoci, Glaze mark elsewhere, `[branding]` override, see `docs/branding.md`); OS, kernel, CPU, memory, host, display server, GTK; Glaze and settings versions; licences; config file paths; reset all |
 
 Header: **Undo** (also Ctrl+Z), **Reset section...**, **Import theme...**,
 **Export theme...**. Sidebar: search (Ctrl+F) matches titles, groups and
@@ -68,7 +68,7 @@ On other compositors the buttons send the normal GTK requests.
 
 Appearance > Colour scheme (Light, Dark, Automatic) writes `config.toml`, so
 Glaze itself switches live. Settings then runs `glaze-colour-scheme light|dark`
-(`packaging/kilnlinux/bin/`) whenever the effective scheme changes, including
+(`packaging/taocilinux/bin/`) whenever the effective scheme changes, including
 on undo, reset, external edits and the 07:00/19:00 switch while Settings is
 open. Results checked in the VM (`docs/screens/settings/colour-scheme/`):
 
@@ -77,7 +77,7 @@ open. Results checked in the VM (`docs/screens/settings/colour-scheme/`):
 | GTK 4 / libadwaita (Calculator) | Switches live |
 | Glaze shell, wallpaper, Sway frames | Switch live |
 | GTK 3 (Thunar), already open | Keeps the old scheme until it is restarted |
-| Qt (VLC) | Follows `~/.config/glaze/colour-scheme` from the next login (`/etc/profile.d/kiln-theme.sh`) |
+| Qt (VLC) | Follows `~/.config/glaze/colour-scheme` from the next login (`/etc/profile.d/taoci-theme.sh`) |
 
 About > This computer shows the "Other apps" and "Qt apps" status.
 
@@ -105,7 +105,7 @@ About > This computer shows the "Other apps" and "Qt apps" status.
 
 ```
 glaze-settings --get desktop.wallpaper_set
-glaze-settings --set desktop.wallpaper_set kiln      # VALUE is TOML or a bare string
+glaze-settings --set desktop.wallpaper_set taoci      # VALUE is TOML or a bare string
 glaze-settings --set appearance.scheme dark
 glaze-settings --unset appearance.accent
 glaze-settings --set settings:wallpaper.fit fit      # settings: = sidecar

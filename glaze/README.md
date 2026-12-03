@@ -42,7 +42,7 @@ Portable crates build and test anywhere: `cargo test --workspace`.
 
 ## Current desktop
 
-The default desktop uses the full-width Glaze taskbar and two-pane Start menu. Default Start tiles and taskbar pins prefer installed Kiln apps. Custom app pins and tile groups are stored in the user's Glaze configuration and state.
+The default desktop uses the full-width Glaze taskbar and two-pane Start menu. Default Start tiles and taskbar pins prefer installed Taoci apps. Custom app pins and tile groups are stored in the user's Glaze configuration and state.
 
 On the Debian ARM64 development VM, `scripts/vm/sync-build.sh` uses `~/glaze`. Run `scripts/vm/m4-build.sh --release` to build and deploy that same checkout for the separate tty2 compositor session. The VM has been used to exercise the shell on Sway and Glaze's DRM compositor. See `PROJECT_STATUS.md` for test details.
 

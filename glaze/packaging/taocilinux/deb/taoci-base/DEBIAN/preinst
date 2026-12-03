@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    install|upgrade)
+        dpkg-divert --package taoci-base --rename --add /etc/os-release
+        ;;
+esac

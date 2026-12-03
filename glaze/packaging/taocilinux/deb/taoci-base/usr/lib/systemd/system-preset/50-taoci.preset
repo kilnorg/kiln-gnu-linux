@@ -1,0 +1,4 @@
+# Taoci: a desktop does not need to block boot until the network is up.
+disable NetworkManager-wait-online.service
+enable fstrim.timer
+enable taoci-flatpak-update.timer
