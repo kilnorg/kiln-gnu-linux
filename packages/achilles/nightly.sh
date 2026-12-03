@@ -14,5 +14,12 @@ want="$(for r in AUPL AchillesHub; do git ls-remote https://github.com/achilleso
 echo "$(date -Is) sources changed ($want): building"
 rm -rf "$S/out"; "$HERE/build-debs.sh" "$S/out"
 (cd "$S/out" && sha256sum -c --quiet SHA256SUMS)
+# A package whose version did not change keeps the bytes already staged: the APT
+# repo must never carry two different files under one name.
+staged="${EXTRAS_ROOT:-/srv/iso/extras}/achilles"
+for d in "$S"/out/*.deb; do
+  [ -f "$staged/${d##*/}" ] && cp -p "$staged/${d##*/}" "$d"
+done
+(cd "$S/out" && sha256sum *.deb > SHA256SUMS)
 "$HERE/../stage-set.sh" achilles "$S/out"
 echo "$want" > "$S/state"
