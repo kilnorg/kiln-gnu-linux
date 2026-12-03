@@ -25,5 +25,7 @@ fi
 # Repair lists them through its pkexec helper. Older setups gave the sudo group access: take it back.
 sed -i -e 's/^ALLOW_GROUPS=.*/ALLOW_GROUPS=""/' -e 's/^SYNC_ACL=.*/SYNC_ACL="no"/' "$cfg"
 chmod 0750 /.snapshots; chgrp root /.snapshots
+# Drop any ACL an earlier snapper (SYNC_ACL=yes) granted, so only root reads the snapshots.
+command -v setfacl >/dev/null && setfacl -b /.snapshots || true
 for u in snapper-cleanup.timer grub-btrfsd.service; do systemctl enable "$u" >/dev/null 2>&1 || true; done
 systemctl disable snapper-timeline.timer >/dev/null 2>&1 || true
