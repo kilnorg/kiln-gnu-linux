@@ -16,7 +16,7 @@ tone-on-tone offsets, thin strokes, no blur, no gradients, no heavy black shadow
 | `paper-hills` | Paper Hills | light, dark | **Original v1, unchanged, still the default** (`DEFAULT_WALLPAPER_SET`). SVG with soft shadows. |
 | `terracotta-waves` | Terracotta Waves | light, dark | Original v1, unchanged. |
 | `hills-hard-edge` | Hills (hard edge) | light, dark | Same hills, sun and clouds as Paper Hills; blurred shadows replaced by hard flat offsets. |
-| `taoci` | Taoci | light, dark | Terracotta field, stacked cream sheets, ink sun, tone-on-tone taoci arch. |
+| `taoci` | Taoci | light, dark | Terracotta field, stacked cream sheets, ink sun, tone-on-tone kiln arch. |
 | `draft` | Draft | light, dark | Cream field, paper hills with ink contour lines, clay sun. |
 | `margin` | Margin | light, dark | Minimal: hand-ruled terracotta margin, one paper arch. |
 | `night-paper` | Night Paper | dark only | Charcoal, cream sheets, paper moon, terracotta disc. Light falls back to it (resolver rule). |
