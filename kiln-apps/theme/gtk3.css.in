@@ -15,10 +15,11 @@
 @define-color unfocused_borders @line;
 @define-color insensitive_bg_color @bg;
 @define-color insensitive_fg_color @muted;
-@define-color link_color @accent;
+@define-color link_color @accent_text;
 @define-color kiln_accent @accent;
 
-* { font-family: "Inter", "Noto Sans", sans-serif; -gtk-icon-style: regular; outline-color: alpha(@accent, 0.55); outline-style: solid; outline-width: 1px; outline-offset: -2px; }
+* { font-family: "Inter", "Noto Sans", sans-serif; -gtk-icon-style: regular; }
+*:focus { outline-color: @focus; outline-style: solid; outline-width: 2px; outline-offset: -3px; }
 window, window.background, .background { background-color: @bg; background-image: none; color: @ink; }
 decoration, window decoration { box-shadow: none; border-radius: 0; }
 
@@ -26,7 +27,7 @@ decoration, window decoration { box-shadow: none; border-radius: 0; }
 menubar { background-color: @raised; background-image: none; border: none; border-bottom: 1px solid @line; box-shadow: none; padding: 0 4px; color: @ink; }
 menubar > menuitem { padding: 5px 10px; border-radius: 5px; margin: 2px 0; color: @ink; }
 menubar > menuitem:hover, menubar > menuitem:checked { background-color: @hover; color: @ink; }
-toolbar, .toolbar, .inline-toolbar, .primary-toolbar { background-color: @raised; background-image: none; border: none; border-bottom: 1px solid @line; box-shadow: none; padding: 4px 6px; }
+toolbar, .toolbar, .inline-toolbar, .primary-toolbar { background-color: @raised; background-image: none; border: none; border-bottom: 1px solid @line; box-shadow: none; padding: 6px 8px; }
 menu, .menu, .popup, popover, popover.background { background-color: @raised; background-image: none; border: 1px solid @line; border-radius: 6px; box-shadow: 0 2px 0 alpha(@ink, 0.10); color: @ink; padding: 3px; }
 menu menuitem, .menu .menuitem, modelbutton { padding: 5px 10px; border-radius: 4px; color: @ink; min-height: 22px; }
 menu menuitem:hover, .menu .menuitem:hover, modelbutton:hover, menuitem:hover { background-color: @sel_bg; color: @sel_fg; }
@@ -42,7 +43,6 @@ button:disabled, button:disabled label { color: @muted; background-color: transp
 button.suggested-action, button.default { background-color: @accent; color: #2B1A12; border-color: @accent; background-image: none; }
 button.suggested-action:hover { background-color: @accent_hi; }
 button.destructive-action { background-color: @danger; color: #FFFFFF; border-color: @danger; background-image: none; }
-button:focus { outline-offset: -3px; }
 .linked > button { border-radius: 0; }
 .linked > button:first-child { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
 .linked > button:last-child { border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
@@ -57,7 +57,7 @@ switch slider { background-image: none; background-color: @raised; border: 1px s
 
 /* entries */
 entry, spinbutton, .entry, combobox entry { background-color: @base; background-image: none; color: @ink; border: 1px solid @line; border-radius: 5px; box-shadow: none; padding: 4px 8px; min-height: 22px; caret-color: @ink; }
-entry:focus, spinbutton:focus { border-color: @accent; box-shadow: none; outline-style: none; }
+entry:focus, spinbutton:focus { border-color: @focus; box-shadow: none; }
 entry selection, label selection, textview selection, *:selected { background-color: @sel_bg; color: @sel_fg; }
 entry image { color: @muted; }
 spinbutton button { border-radius: 0; border-width: 0 0 0 1px; }
@@ -87,7 +87,7 @@ paned > separator.wide { min-width: 5px; min-height: 5px; background-color: tran
 notebook { background-color: @bg; }
 notebook > header { background-color: @bg; border-color: @line; box-shadow: none; }
 notebook > header tab { background-color: transparent; border: none; border-bottom: 2px solid transparent; color: @muted; padding: 4px 12px; box-shadow: none; }
-notebook > header tab:checked { color: @ink; border-bottom-color: @accent; background-color: @raised; }
+notebook > header tab:checked { color: @ink; border-bottom-color: @focus; background-color: @raised; }
 statusbar frame, statusbar frame > border, statusbar > box > frame { border: none; box-shadow: none; }
 statusbar, .statusbar { background-color: @raised; border-top: 1px solid @line; color: @muted; padding: 2px 6px; box-shadow: none; }
 tooltip, tooltip.background { background-color: @ink_bg; color: @ink_fg; border: 1px solid @line; border-radius: 5px; box-shadow: none; }
@@ -103,6 +103,9 @@ headerbar, .titlebar { background-image: none; background-color: @raised; border
 .sidebar treeview.view:hover { background-color: @hover; }
 .shortcuts-pane, .sidebar { border-right: 1px solid @line; }
 .sidebar treeview.view header, .shortcuts-pane header { background-color: @panel; }
+.sidebar, .shortcuts-pane { padding: 4px; }
+.sidebar treeview.view, .shortcuts-pane treeview.view { -GtkTreeView-vertical-separator: 5; }
+.thunar-main-window .location-bar entry { min-height: 24px; }
 .path-bar button, .path-bar button.flat { padding: 3px 8px; border-radius: 5px; background-color: transparent; border-color: transparent; }
 .path-bar button:hover { background-color: @hover; border-color: @line; }
 .path-bar button:checked, .path-bar button:active { background-color: @sel_bg; color: @sel_fg; border-color: @accent; }

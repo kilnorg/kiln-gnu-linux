@@ -186,7 +186,11 @@ style_variant_to_color_scheme (GValue   *value,
                                GVariant *variant,
                                gpointer  user_data)
 {
+  const char *forced = g_getenv ("KILN_SCHEME");
   const char *str = g_variant_get_string (variant, NULL);
+
+  if (g_strcmp0 (forced, "dark") == 0 || g_strcmp0 (forced, "light") == 0)
+    str = forced;
 
   if (g_strcmp0 (str, "follow") == 0)
     g_value_set_enum (value, ADW_COLOR_SCHEME_DEFAULT);

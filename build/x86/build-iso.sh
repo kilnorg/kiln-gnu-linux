@@ -34,7 +34,7 @@ if [ "$INSIDE" = 0 ]; then
   mkdir -p "$OUT"
   log "building the builder image (linux/amd64); first run downloads about 1.5 GB and takes 10-20 minutes"
   bargs=(); [ "$NOCACHE" = 1 ] && bargs+=(--no-cache)
-  "$DOCKER" build --platform linux/amd64 "${bargs[@]}" -t kiln-builder "$ROOT/build/x86"
+  "$DOCKER" build --platform linux/amd64 ${bargs[@]+"${bargs[@]}"} -t kiln-builder "$ROOT/build/x86"
   log "running the build (privileged: live-build needs to mount filesystems). Expect 40-120 minutes."
   # Source is mounted read-only and copied inside, so Windows/NTFS bind-mount quirks never touch the build.
   # Named volumes keep the work tree and the crate registry between runs (docker volume rm kiln-work kiln-cargo to reset).
@@ -60,7 +60,7 @@ mkdir -p "$OUT" /work
 
 log "copying sources to $WORK"
 mkdir -p "$WORK"
-rsync -a --delete --exclude .git --exclude 'target' --exclude 'out' \
+rsync -a --delete --exclude .git --exclude 'target' --exclude 'out' --exclude '__pycache__' --exclude '*.pyc' \
   "$SRC/" "$WORK/"
 # keep cargo target dirs in the (volume) work tree between runs
 mkdir -p /work/target-root /work/target-shell /work/target-settings
@@ -69,9 +69,9 @@ mkdir -p /work/target-root /work/target-shell /work/target-settings
 log "stage 1a: Glaze (release)"
 cd "$WORK/glaze"
 export CARGO_TARGET_DIR=/work/target-root
-cargo build --release -j"$(nproc)" -p glaze-cli -p glaze-service -p glaze-session -p glaze-compositor
+cargo build --locked --release -j"$(nproc)" -p glaze-cli -p glaze-service -p glaze-session -p glaze-compositor -p kiln-care
 for app in glaze-shell glaze-settings; do
-  ( cd "apps/$app" && CARGO_TARGET_DIR="/work/target-${app#glaze-}" cargo build --release -j"$(nproc)" )
+  ( cd "apps/$app" && CARGO_TARGET_DIR="/work/target-${app#glaze-}" cargo build --locked --release -j"$(nproc)" )
 done
 unset CARGO_TARGET_DIR
 # stage.sh looks for <repo>/target/release and <repo>/apps/<app>/target/release: link the volume dirs there
@@ -91,6 +91,6 @@ log "stage 2: live-build (amd64)"
 IMG="$WORK/glaze/packaging/kilnlinux/image"
 GLAZE_REPO="$WORK/glaze" GLAZE_PREFIX=/nonexistent KILN_LOCAL=/usr/local bash "$IMG/stage.sh"
 export KILN_ARCH=amd64 KILN_ISO_WORK=/work/iso KILN_ISO_OUT="$OUT" KILN_NO_LOCK=1 KILN_MIN_FREE_GB=14
-bargs=(); [ "${KILN_ISO_VARIANT:-}" = slim ] && bargs+=(--slim); [ "$KEEP" = 1 ] && bargs+=(--keep)
-bash "$IMG/build.sh" "${bargs[@]}"
+bargs=(); [ "$SLIM" = 1 ] && bargs+=(--slim); [ "$KEEP" = 1 ] && bargs+=(--keep)
+bash "$IMG/build.sh" ${bargs[@]+"${bargs[@]}"}
 log "ISO written to $OUT"

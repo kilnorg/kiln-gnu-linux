@@ -7,7 +7,7 @@ import threading
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import APP_ID, VERSION, backends  # noqa: E402
 
@@ -56,21 +56,24 @@ class Row(Gtk.Box):
         self.pkg, self.on_action = pkg, on_action
         self.add_css_class("card")
         self.set_margin_start(2); self.set_margin_end(2)
+        details = Gtk.Box(spacing=12)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        text.set_margin_top(10); text.set_margin_bottom(10); text.set_margin_start(14)
         head = Gtk.Box(spacing=8)
-        title = Gtk.Label(label=pkg.name, xalign=0); title.add_css_class("heading")
+        title = Gtk.Label(label=pkg.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        title.add_css_class("heading")
         pill = Gtk.Label(label="Flathub" if pkg.source == "flatpak" else "Debian"); pill.add_css_class("caption"); pill.add_css_class("kiln-pill")
         head.append(title); head.append(pill)
         if pkg.version:
             v = Gtk.Label(label=pkg.version, xalign=0); v.add_css_class("dim-label"); v.add_css_class("caption"); head.append(v)
-        summ = Gtk.Label(label=pkg.summary, xalign=0, wrap=True, lines=2, ellipsize=3)
+        summ = Gtk.Label(label=pkg.summary, xalign=0, wrap=True, lines=2, ellipsize=Pango.EllipsizeMode.END)
         summ.add_css_class("dim-label")
         text.append(head); text.append(summ)
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_: on_open(pkg))
-        text.add_controller(click)
-        self.append(text)
+        details.append(text)
+        details.append(Gtk.Image(icon_name="go-next-symbolic", css_classes=["dim-label"]))
+        open_button = Gtk.Button(child=details, hexpand=True, css_classes=["flat"])
+        open_button.set_tooltip_text(f"View details for {pkg.name}")
+        open_button.connect("clicked", lambda *_: on_open(pkg))
+        self.append(open_button)
         self.spinner = Gtk.Spinner()
         self.button = Gtk.Button(valign=Gtk.Align.CENTER)
         self.button.set_margin_end(14)
@@ -102,13 +105,13 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay()
         tv = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        self.search = Gtk.SearchEntry(placeholder_text="Search apps (Debian and Flathub)", hexpand=True, width_chars=36)
+        header.pack_start(Gtk.Label(label="Kiln Store", css_classes=["title"]))
+        self.search = Gtk.SearchEntry(placeholder_text="Search apps", hexpand=True, width_chars=16)
         self.search.connect("activate", self.do_search)
         self.search.connect("search-changed", self.search_changed)
-        header.set_title_widget(self.search)
-        self.mode = Gtk.DropDown.new_from_strings(["All sources", "Debian (apt)", "Flathub"])
+        self.mode = Gtk.DropDown.new_from_strings(["All sources", "Debian", "Flathub"])
+        self.mode.set_tooltip_text("Filter by source")
         self.mode.connect("notify::selected", lambda *_: self.reload())
-        header.pack_end(self.mode)
         self.tabs = {}
         box = Gtk.Box(css_classes=["linked"])
         group = None
@@ -120,8 +123,18 @@ class Window(Adw.ApplicationWindow):
                 b.set_group(group)
             b.connect("toggled", self.tab_toggled, key)
             box.append(b); self.tabs[key] = b
-        header.pack_start(box)
+        header.set_title_widget(box)
         tv.add_top_bar(header)
+
+        search_row = Gtk.Box(spacing=8, margin_top=12, margin_bottom=4)
+        search_row.append(self.search)
+        search_row.append(self.mode)
+        self.search_bar = Adw.Clamp(maximum_size=760, margin_start=16, margin_end=16)
+        self.search_bar.set_child(search_row)
+        tv.add_top_bar(self.search_bar)
+        find = Gio.SimpleAction.new("search", None)
+        find.connect("activate", self.focus_search)
+        self.add_action(find)
         # category chips
         self.cats = Gtk.Box(spacing=6, css_classes=["linked"])
         cgroup = None
@@ -208,7 +221,9 @@ class Window(Adw.ApplicationWindow):
 
     def reload(self, *_):
         self.update_all.set_visible(False)
-        self.cat_scroll.set_visible(self.view_name == "browse" and not self.search.get_text().strip())
+        browsing = self.view_name == "browse"
+        self.search_bar.set_visible(browsing)
+        self.cat_scroll.set_visible(browsing and not self.search.get_text().strip())
         if self.view_name == "installed":
             self.work(lambda: backends.apt_installed_apps() + backends.flatpak_installed_apps(), "No installed apps found.")
         elif self.view_name == "updates":
@@ -220,8 +235,17 @@ class Window(Adw.ApplicationWindow):
             q, sel = self.search.get_text().strip(), self.mode.get_selected()
             self.work(lambda: combined_search(q, sel), f"No results for \u201c{q}\u201d.")
         else:
-            cat = self.category
-            self.work(lambda: backends.category_items(cat), "Nothing to show.")
+            category = self.category
+            selection = self.mode.get_selected()
+            source = {1: "apt", 2: "flatpak"}.get(selection)
+            self.work(
+                lambda: [pkg for pkg in backends.category_items(category) if source is None or pkg.source == source],
+                "No apps from this source.",
+            )
+
+    def focus_search(self, *_):
+        self.tabs["browse"].set_active(True)
+        self.search.grab_focus()
 
     def tab_toggled(self, btn, key):
         if btn.get_active() and key != self.view_name:
@@ -343,6 +367,7 @@ class App(Adw.Application):
         self.add_action(self._action("about", self.about))
         self.add_action(self._action("quit", lambda *_: self.quit()))
         self.set_accels_for_action("app.quit", ["<Primary>q"])
+        self.set_accels_for_action("win.search", ["<Primary>f"])
 
     def _action(self, name, cb):
         a = Gio.SimpleAction.new(name, None); a.connect("activate", cb); return a

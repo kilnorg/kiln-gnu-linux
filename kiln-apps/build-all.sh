@@ -2,6 +2,7 @@
 # build-all.sh: build and install all Kiln apps into /usr/local (idempotent). Run as a user with sudo, from a
 # checkout of this repo. Builds in $BUILD (default ~/kiln-apps-build/out) and keeps only the installed result.
 # Usage: ./build-all.sh [app ...]   (apps: icons files terminal text calculator monitor viewer store; default all)
+# KILN_SKIP_DEPS=1 skips APT setup when the builder image already provides the dependencies.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BUILD="${BUILD:-$HOME/kiln-apps-build/out}"
@@ -14,7 +15,7 @@ APT_COMMON="build-essential meson ninja-build cmake pkg-config git python3 xfce4
 # Dev packages (also pulled in by `apt-get build-dep <debian package>`; both are listed so a plain image works):
 APT_FILES="libgtk-3-dev libxfce4util-dev libxfce4ui-2-dev libexo-2-dev libxfconf-0-dev libgudev-1.0-dev libnotify-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libgirepository1.0-dev libxfce4panel-2.0-dev"
 APT_TERMINAL="libwayland-dev wayland-protocols libxkbcommon-dev libfontconfig-dev libpixman-1-dev libfcft-dev libtllist-dev libutf8proc-dev scdoc foot-terminfo libutempter-dev"
-APT_ADW="libadwaita-1-dev libgtk-4-dev libgtksourceview-5-dev libgtop2-dev libgtkmm-4.0-dev libadwaita-1-dev libsystemd-dev valac libmpc-dev libmpfr-dev libxml2-dev libgee-0.8-dev libeditorconfig-dev libenchant-2-dev libspelling-dev libicu-dev libpcre2-dev gobject-introspection libgirepository1.0-dev itstool appstream"
+APT_ADW="libadwaita-1-dev libgtk-4-dev libgtksourceview-5-dev libgtop2-dev libgtkmm-4.0-dev libadwaita-1-dev libsystemd-dev valac libmpc-dev libmpfr-dev libxml2-dev libgee-0.8-dev libeditorconfig-dev libenchant-2-dev libspelling-1-dev libicu-dev libpcre2-dev gobject-introspection libgirepository1.0-dev itstool appstream"
 APT_STORE="libgtk-4-dev libadwaita-1-dev libpackagekit-glib2-dev libflatpak-dev"
 
 step() { printf '\n=== %s ===\n' "$*"; }
@@ -61,13 +62,17 @@ app_viewer()     { step "Kiln Viewer (Loupe 48.1 fork, Rust: needs cargo >= 1.80
     && PATH="$HOME/.cargo/bin:$PATH" meson setup "$BUILD/b-viewer" --prefix=$PREFIX --buildtype=release \
     && PATH="$HOME/.cargo/bin:$PATH" ninja -C "$BUILD/b-viewer" -j"$JOBS" && $SUDO env PATH="$HOME/.cargo/bin:$PATH" ninja -C "$BUILD/b-viewer" install )
   $SUDO glib-compile-schemas $PREFIX/share/glib-2.0/schemas; rm -rf "$src" "$BUILD/b-viewer"; }
-app_store()      { step "Kiln Store (new GTK4 app)"; [ -d "$HERE/kiln-store" ] && { build_meson kiln-store; $SUDO glib-compile-schemas $PREFIX/share/glib-2.0/schemas; } || echo "kiln-store not present"; }
+app_store() {
+  step "Kiln Store (GTK4)"
+  build_meson kiln-store
+  $SUDO glib-compile-schemas "$PREFIX/share/glib-2.0/schemas"
+}
 
 finish() { $SUDO update-desktop-database $PREFIX/share/applications 2>/dev/null || true
            $SUDO gtk-update-icon-cache -qf $PREFIX/share/icons/hicolor 2>/dev/null || true; }
 
 apps=("$@"); [ ${#apps[@]} -gt 0 ] || apps=(icons files terminal text calculator monitor viewer store)
-[ "${KILN_SKIP_DEPS:-0}" = 1 ] || deps   # KILN_SKIP_DEPS=1: build deps already installed (Docker builder)
+if [ "${KILN_SKIP_DEPS:-0}" != 1 ]; then deps; fi   # KILN_SKIP_DEPS=1: build deps already installed (Docker builder)
 for a in "${apps[@]}"; do "app_$a"; done
 finish
 echo "done: $(ls $PREFIX/bin | grep '^kiln-' | tr '\n' ' ')"
