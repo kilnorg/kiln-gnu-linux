@@ -8,8 +8,11 @@ Taoci GNU/Linux is a Debian-based distribution. It is no longer a respin of Debi
 
 - **Base:** Debian testing, codename `forky`. Live-build, the ISO builder container and the APT
   sources all use `forky` and `forky-security`; nothing references `trixie` or `sid`.
-  `/etc/apt/preferences.d/taoci` (package `taoci-base`) gives Taoci's repository priority 700 over
-  Debian testing (500) and blocks `unstable` and `experimental` (-1).
+  `/etc/apt/preferences.d/taoci` (package `taoci-base`) blocks `unstable` and `experimental` (-1).
+  Taoci's packages and Debian's compete at the default priority; Taoci builds carry a `taoci` version
+  suffix, so the higher version wins and a newer Debian upload (a security fix) is never shadowed.
+- **Existing trixie installs:** taoci-base from 26.11-13 goes to the forky suite only. Trixie systems
+  keep 26.11-12 until they run `scripts/migrate-to-forky.sh`, which moves Debian's sources to forky.
 - **Taoci repository:** `https://repo.taocilinux.org/apt`, suite `forky`, signed by the Taoci
   archive key (`taocilinux/taoci-apt` CI; the key never lives on the build host).
 - **Kernel:** `linux-image-taoci`, built from Debian testing's linux source with a Taoci config
