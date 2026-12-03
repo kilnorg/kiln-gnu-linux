@@ -45,9 +45,9 @@ Page {
             wrapMode: Text.WordWrap
             color: notes.ink
             font.pointSize: 11
-            text: "If you miss that screen, nothing is lost: Taoci also installs the stock kernel signed for Secure Boot (Debian). " +
-                  "Choose \"Advanced options for Taoci GNU/Linux\" in the boot menu and pick the kernel ending " +
-                  "in -amd64, then run \"sudo taoci kernel enroll\" and restart to see the blue screen again."
+            text: "If you miss that screen, nothing is lost: Taoci also installs the stock kernel signed for Secure Boot (Debian), " +
+                  "and it starts by default until the key is enrolled. Run \"sudo taoci kernel enroll\" and restart " +
+                  "to see the blue screen again; once the key is enrolled, the Taoci kernel becomes the default."
         }
         Text {
             Layout.fillWidth: true

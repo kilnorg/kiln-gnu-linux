@@ -41,7 +41,8 @@ pipewire-audio
 wireplumber
 pavucontrol
 network-manager
-network-manager-applet nm-connection-editor
+network-manager-applet
+nm-connection-editor
 blueman
 upower
 power-profiles-daemon

@@ -1,10 +1,13 @@
 """Taoci Update Manager: list pending updates with changelogs; snapshot the system, then install them."""
+import os
 import re
 
 from gi.repository import Adw, GLib, Gtk
 
 from .common import ToolWindow, button, group, in_thread, run, run_app, wrap_label
 
+# Snapshots exist only on the Btrfs layout the installer sets up (taoci-snapshot configures Snapper).
+SNAPSHOTS = os.path.exists("/etc/snapper/configs/root")
 INST = re.compile(r"^Inst (\S+) (?:\[(\S+)\] )?\((\S+) ([^)]*)\)")
 REMV = re.compile(r"^Remv (\S+)")
 
@@ -85,7 +88,8 @@ class UpdateWindow(ToolWindow):
         self.status.set_visible(False)
         self.install_btn.set_sensitive(True)
         g = group(f"{len(ups)} update{'s' if len(ups) != 1 else ''}",
-                  "A snapshot of the system is taken first, so you can go back from the boot menu or Snapshots & Repair.")
+                  "A snapshot of the system is taken first, so you can go back from the boot menu or Snapshots & Repair."
+                  if SNAPSHOTS else None)
         for name, old, ver, origin in ups:
             g.add(self.pkg_row(name, f"{old} → {ver}", origin))
         self.add_group(g)
@@ -135,7 +139,7 @@ class UpdateWindow(ToolWindow):
             body += f", {len(new)} new packages"
         if rem:
             body += f" and {len(rem)} removals ({', '.join(rem[:6])}{'…' if len(rem) > 6 else ''})"
-        body += ". A snapshot of the current system is taken first."
+        body += ". A snapshot of the current system is taken first." if SNAPSHOTS else "."
         self.confirm("Install updates?", body, "Install", self.install, destructive=bool(rem))
 
     def install(self):

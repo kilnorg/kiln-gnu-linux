@@ -7,7 +7,7 @@ Maintainer: Taoci GNU/Linux
 Depends: base-files, ca-certificates, curl, gpgv, taoci-tuning
 Conflicts: kiln-base
 Replaces: kiln-base
-Recommends: unattended-upgrades, flatpak, fastfetch, earlyoom, fwupd, command-not-found, plocate, rsyslog
+Recommends: mokutil, unattended-upgrades, flatpak, fastfetch, earlyoom, fwupd, command-not-found, plocate, rsyslog
 Description: Taoci GNU/Linux release identity and desktop defaults
  Records the Taoci distribution identity and selects the portal backends
  for the Glaze desktop. Points APT at the Taoci release (frozen Debian testing snapshot) and adds automatic security

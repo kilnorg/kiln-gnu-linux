@@ -40,7 +40,7 @@ def pci_name(slot, fallback):
 
 
 def headers_pkg():
-    if platform.release().endswith("-taoci"):
+    if re.search(r"-taoci\d*$", platform.release()):  # 7.3.6-1.1-taoci; the first build: 7.3.6-taoci
         return "linux-headers-taoci"
     return "linux-headers-arm64" if platform.machine() == "aarch64" else "linux-headers-amd64"
 

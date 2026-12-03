@@ -10,7 +10,7 @@ ARCH="${TAOCI_ARCH:-$(dpkg --print-architecture)}"
 # local builds staged in config/packages.chroot); TAOCI_KERNEL=stock ships only the stock linux-image-amd64 (Debian).
 case "$ARCH" in
   # amd64 ships Debian's signed kernel next to the Taoci kernel: with Secure Boot on and the Taoci MOK not
-  # enrolled yet, it is the entry that boots (live menu, GRUB "Advanced options" after install).
+  # enrolled yet, it is the entry that boots (live menu "Other kernels"; after install the default until enrolled).
   amd64) BOOTLOADERS="syslinux,grub-efi"; LINUXPKGS="linux-image linux-headers"
          FLAVOUR=$([ "${TAOCI_KERNEL:-taoci}" = stock ] && echo amd64 || echo "taoci amd64") ;;
   arm64) BOOTLOADERS="grub-efi"; FLAVOUR=arm64; LINUXPKGS="linux-image" ;;

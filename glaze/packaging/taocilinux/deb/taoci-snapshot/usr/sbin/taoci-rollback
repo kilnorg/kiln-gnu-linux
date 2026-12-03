@@ -8,6 +8,9 @@ die() { echo "taoci-rollback: $*" >&2; exit 1; }
 n=${1:-}
 case "$n" in ''|*[!0-9]*) die "usage: taoci-rollback <snapshot number> (see: snapper list)";; esac
 [ "$(id -u)" = 0 ] || die "run as root"
+# /boot must be inside @ so that the restored system boots its own kernels. A separate /boot partition keeps
+# the current kernels and initramfs, which would not match the modules in the snapshot.
+[ -z "$(findmnt -no TARGET /boot 2>/dev/null)" ] || die "/boot is a separate partition: the snapshot's kernels would not be the ones that boot. Not supported."
 dev=$(findmnt -no SOURCE /.snapshots 2>/dev/null | sed 's/\[.*//') || true
 [ -n "$dev" ] || die "/.snapshots is not mounted"
 top=$(mktemp -d /run/taoci-rollback.XXXXXX)
@@ -34,7 +37,12 @@ for p in i386-pc x86_64-efi; do
 done
 # Keep the two newest set-aside systems, delete older ones.
 ls -d "$top"/@rollback-* 2>/dev/null | sort -r | tail -n +3 | while read -r r; do
-  btrfs subvolume delete "$r" >/dev/null && echo "deleted old $(basename "$r")"
+  # --recursive: systemd and container tools create nested subvolumes (var/lib/machines, portables).
+  if btrfs subvolume delete --recursive "$r" >/dev/null 2>&1 || btrfs subvolume delete "$r" >/dev/null; then
+    echo "deleted old $(basename "$r")"
+  else
+    echo "taoci-rollback: warning: could not delete $(basename "$r") (nested subvolumes?); delete it by hand" >&2
+  fi
 done
 echo "Snapshot $n${desc:+ ($desc)} is the system from the next boot on."
 echo "The previous system is kept as subvolume $old. Reboot now."

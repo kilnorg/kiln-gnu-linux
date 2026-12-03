@@ -61,8 +61,9 @@ fi
 
 # 8. Secure Boot on: queue the Taoci kernel key (MOK) for enrollment. At the next start shim's MokManager asks
 #    to "Enroll MOK"; the one-time password is "taoci" (the installer's Secure Boot page and last slide).
-#    Debian's signed kernel is installed too, so a missed MokManager still leaves a bootable entry
-#    (Advanced options); "taoci kernel enroll" queues the key again. Secure Boot off: nothing to enroll.
+#    The stock signed kernel is installed too and is GRUB's default until the key is enrolled
+#    (/usr/lib/taoci/kernel-default, run after the bootloader step and at every boot), so a missed MokManager
+#    still starts the computer; "taoci kernel enroll" queues the key again. Secure Boot off: nothing to enroll.
 MOKCERT=/usr/share/taoci/taoci-mok.der
 if [ -f "$MOKCERT" ] && command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
   if mokutil --test-key "$MOKCERT" 2>&1 | grep -q "already enrolled"; then
