@@ -59,5 +59,21 @@ if [ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ] && command -v taoci-snapsho
   taoci-snapshot-setup
 fi
 
+# 8. Secure Boot on: queue the Taoci kernel key (MOK) for enrollment. At the next start shim's MokManager asks
+#    to "Enroll MOK"; the one-time password is "taoci" (the installer's Secure Boot page and last slide).
+#    The stock signed kernel is installed too and is GRUB's default until the key is enrolled
+#    (/usr/lib/taoci/kernel-default, run after the bootloader step and at every boot), so a missed MokManager
+#    still starts the computer; "taoci kernel enroll" queues the key again. Secure Boot off: nothing to enroll.
+MOKCERT=/usr/share/taoci/taoci-mok.der
+if [ -f "$MOKCERT" ] && command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
+  if mokutil --test-key "$MOKCERT" 2>&1 | grep -q "already enrolled"; then
+    log "Taoci MOK already enrolled"
+  elif printf 'taoci\ntaoci\n' | mokutil --import "$MOKCERT"; then
+    log "Taoci MOK queued for enrollment"
+  else
+    log "warning: could not queue the Taoci MOK (Secure Boot must stay off)"
+  fi
+fi
+
 rm -f /usr/lib/taoci/calamares-finalize
 log "done"

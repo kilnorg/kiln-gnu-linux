@@ -16,6 +16,22 @@ mkdir -p "$INC/usr/share/taoci"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-base" "$INC/usr/share/taoci/taoci-base.deb"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-snapshot" "$INC/usr/share/taoci/taoci-snapshot.deb"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-tools-helper" "$INC/usr/share/taoci/taoci-tools-helper.deb"
+dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-tuning" "$INC/usr/share/taoci/taoci-tuning.deb"
+# Taoci kernel: local builds (kernel/build-kernel.sh output) when TAOCI_KERNEL_DEBS is set, else the Taoci archive
+rm -rf "$HERE/config/packages.chroot"
+if [ -n "${TAOCI_KERNEL_DEBS:-}" ]; then
+  mkdir -p "$HERE/config/packages.chroot"
+  ls "$TAOCI_KERNEL_DEBS"/linux-image-*.deb >/dev/null || { echo "no linux-image debs in $TAOCI_KERNEL_DEBS" >&2; exit 1; }
+  cp "$TAOCI_KERNEL_DEBS"/linux-image-*.deb "$TAOCI_KERNEL_DEBS"/linux-headers-*.deb "$HERE/config/packages.chroot/"
+  echo "== Taoci kernel from $TAOCI_KERNEL_DEBS: $(cd "$HERE/config/packages.chroot" && ls | tr '\n' ' ')"
+  echo "WARNING: a local kernel build is not signed with the Taoci MOK (taoci-apt CI signs published builds)." >&2
+  echo "WARNING: with Secure Boot on, this image boots only its stock kernel entry. Test builds only." >&2
+fi
+# Secure Boot: the Taoci MOK certificate, for the installer (mokutil --import) and on the ISO (/EFI/taoci)
+MOK="$HERE/../../../../kernel/mok/taoci-mok.der"
+# (taoci-base ships the same certificate as /usr/share/taoci/taoci-mok.der; check-branding.sh compares them)
+rm -rf "$HERE/config/includes.binary/EFI/taoci"
+[ -f "$MOK" ] && install -Dm644 "$MOK" "$HERE/config/includes.binary/EFI/taoci/taoci-mok.der"
 # live-build trusts the Taoci archive key for config/archives/taoci.list.chroot (ASCII-armoured, from taoci-base's keyring)
 gpg --batch --no-default-keyring --keyring "$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg" \
   --export --armor > "$HERE/config/archives/taoci.key.chroot"

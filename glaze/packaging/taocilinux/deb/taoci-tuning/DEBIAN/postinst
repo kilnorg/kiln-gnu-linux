@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemd-sysctl /usr/lib/sysctl.d/61-taoci-tuning.conf >/dev/null 2>&1 || true
+    systemd-tmpfiles --create /usr/lib/tmpfiles.d/taoci-tuning.conf >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=block --action=change >/dev/null 2>&1 || true
+fi

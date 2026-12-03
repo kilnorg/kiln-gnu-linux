@@ -1,18 +1,18 @@
-label live
-	menu label ^Live (Taoci GNU/Linux)
+label live-@FLAVOUR@
+	menu label ^Live (Taoci GNU/Linux, @FLAVOUR@ kernel)
 	menu default
 	linux @LINUX@
 	initrd @INITRD@
 	append @APPEND_LIVE@
 
-label live-safe
-	menu label Live (^safe graphics: nomodeset, Sway session)
+label live-safe-@FLAVOUR@
+	menu label Live (^safe graphics: nomodeset, Sway session, @FLAVOUR@ kernel)
 	linux @LINUX@
 	initrd @INITRD@
 	append @APPEND_LIVE@ nomodeset taoci.session=sway
 
-label live-toram
-	menu label Live to ^RAM (needs about 4 GB RAM, USB stick can be removed)
+label live-toram-@FLAVOUR@
+	menu label Live to ^RAM (needs about 4 GB RAM, USB stick can be removed, @FLAVOUR@ kernel)
 	linux @LINUX@
 	initrd @INITRD@
 	append @APPEND_LIVE@ toram

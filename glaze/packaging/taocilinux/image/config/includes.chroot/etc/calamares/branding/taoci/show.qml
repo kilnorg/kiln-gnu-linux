@@ -96,7 +96,7 @@ Presentation {
 
     TaociSlide {
         heading: "Installing Taoci GNU/Linux"
-        body: "This is the same system you tried in the live session, Debian testing with the Glaze desktop. The installer is copying it to your disk now."
+        body: "This is the same system you tried in the live session, based on Debian testing, with the Glaze desktop. The installer is copying it to your disk now."
     }
     TaociSlide {
         heading: "The Glaze desktop"
@@ -108,7 +108,7 @@ Presentation {
     }
     TaociSlide {
         heading: "After the restart"
-        body: "Log in on the first console with the account you just created and Glaze starts. That account can use sudo."
+        body: "Log in on the first console with the account you just created and Glaze starts. That account can use sudo. With Secure Boot on, a blue MOK screen comes first: Enroll MOK, Continue, Yes, password taoci, Reboot."
     }
 
     function onActivate() {

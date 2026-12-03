@@ -1,0 +1,3 @@
+# Taoci kernel patches, applied in order with `patch -p1` on top of Debian
+# testing's patched linux source. One file name per line; '#' starts a comment.
+# Empty on purpose: the tuning lives in config/taoci.config and taoci-tuning.

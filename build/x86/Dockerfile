@@ -34,7 +34,7 @@ RUN apt-get build-dep -y thunar foot gnome-text-editor gnome-calculator gnome-sy
       libgtk-3-dev libxfce4util-dev libxfce4ui-2-dev libexo-2-dev libxfconf-0-dev libgudev-1.0-dev libnotify-dev \
       libpango1.0-dev libgdk-pixbuf-2.0-dev libgirepository1.0-dev libxfce4panel-2.0-dev \
       libwayland-dev libxkbcommon-dev libfcft-dev libtllist-dev libutf8proc-dev scdoc foot-terminfo libutempter-dev \
-      libadwaita-1-dev libgtksourceview-5-dev libgtop2-dev libgtkmm-4.0-dev libmpc-dev libmpfr-dev libxml2-dev \
+      libadwaita-1-dev catch2 libgtksourceview-5-dev libgtop2-dev libgtkmm-4.0-dev libmpc-dev libmpfr-dev libxml2-dev \
       libgee-0.8-dev libeditorconfig-dev libenchant-2-dev libspelling-1-dev libicu-dev libpcre2-dev gobject-introspection \
       libpackagekit-glib2-dev libflatpak-dev \
  && rm -rf /var/lib/apt/lists/*

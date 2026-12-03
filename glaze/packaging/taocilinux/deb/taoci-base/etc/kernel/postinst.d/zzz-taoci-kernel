@@ -1,0 +1,3 @@
+#!/bin/sh
+# After update-grub (zz-update-grub) has listed the new kernel: keep GRUB's default on the chosen kind.
+[ -x /usr/lib/taoci/kernel-default ] && /usr/lib/taoci/kernel-default >/dev/null 2>&1 || true
