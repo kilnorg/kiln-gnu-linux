@@ -6,7 +6,7 @@
 # See locales/README.md for how to add a locale.
 
 # Panel / taskbar
-panel.start = Start
+panel.start = Launcher
 panel.show_desktop = Show Desktop
 
 # Launcher

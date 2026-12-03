@@ -53,7 +53,7 @@ pub fn start(state: &mut State) {
     let (xwayland, client) = match spawned {
         Ok(x) => x,
         Err(e) => {
-            warn!(%e, "XWayland not started (is the xwayland package installed?)");
+            warn!(%e, "failed to start XWayland");
             return;
         }
     };

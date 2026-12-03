@@ -79,7 +79,32 @@ impl DataDeviceHandler for State {
     }
 }
 
-impl ClientDndGrabHandler for State {}
+impl ClientDndGrabHandler for State {
+    fn started(
+        &mut self,
+        _source: Option<smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource>,
+        icon: Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+        _seat: Seat<Self>,
+    ) {
+        // A hotspot committed before the drag started counts too.
+        self.dnd_icon_offset = icon
+            .as_ref()
+            .map(super::compositor::take_buffer_delta)
+            .unwrap_or_default();
+        self.dnd_icon = icon;
+        self.needs_redraw = true;
+    }
+
+    fn dropped(
+        &mut self,
+        _target: Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+        _validated: bool,
+        _seat: Seat<Self>,
+    ) {
+        self.dnd_icon = None;
+        self.needs_redraw = true;
+    }
+}
 
 impl ServerDndGrabHandler for State {
     fn send(&mut self, _mime_type: String, _fd: OwnedFd, _seat: Seat<Self>) {}
@@ -97,5 +122,92 @@ smithay::delegate_data_control!(State);
 impl PrimarySelectionHandler for State {
     fn primary_selection_state(&self) -> &PrimarySelectionState {
         &self.primary_selection_state
+    }
+}
+
+// A drag that starts inside a popup holding the popup grab (the Start menu:
+// drag an app onto the tiles, reorder tiles) carries the press serial, but
+// the pointer grab is the popup's, under the serial of the click that opened
+// it, so Smithay would refuse it. Re-key the popup grab to that press first;
+// `restore_popup_grab` hands the grab back when the drag ends.
+impl
+    smithay::reexports::wayland_server::Dispatch<
+        smithay::reexports::wayland_server::protocol::wl_data_device::WlDataDevice,
+        smithay::wayland::selection::data_device::DataDeviceUserData,
+    > for State
+{
+    fn request(
+        state: &mut State,
+        client: &smithay::reexports::wayland_server::Client,
+        resource: &smithay::reexports::wayland_server::protocol::wl_data_device::WlDataDevice,
+        request: smithay::reexports::wayland_server::protocol::wl_data_device::Request,
+        data: &smithay::wayland::selection::data_device::DataDeviceUserData,
+        dh: &smithay::reexports::wayland_server::DisplayHandle,
+        data_init: &mut smithay::reexports::wayland_server::DataInit<'_, State>,
+    ) {
+        use smithay::reexports::wayland_server::protocol::wl_data_device::Request;
+        if let Request::StartDrag { serial, .. } = &request {
+            state.rekey_popup_grab(smithay::utils::Serial::from(*serial));
+        }
+        <DataDeviceState as smithay::reexports::wayland_server::Dispatch<
+            smithay::reexports::wayland_server::protocol::wl_data_device::WlDataDevice,
+            smithay::wayland::selection::data_device::DataDeviceUserData,
+            State,
+        >>::request(state, client, resource, request, data, dh, data_init);
+    }
+}
+
+impl State {
+    fn rekey_popup_grab(&mut self, serial: smithay::utils::Serial) {
+        let pointer = self.pointer.clone();
+        if pointer.has_grab(serial) || self.last_press != Some(serial) {
+            return;
+        }
+        let Some(grab) = self.popup_grab.clone() else {
+            return;
+        };
+        if grab.has_ended() || !pointer.has_grab(grab.serial()) {
+            return;
+        }
+        // Replacing the popup's pointer grab also drops its keyboard grab;
+        // both come back in `restore_popup_grab`.
+        pointer.set_grab(
+            self,
+            smithay::desktop::PopupPointerGrab::new(&grab),
+            serial,
+            smithay::input::pointer::Focus::Keep,
+        );
+        self.dnd_from_popup = true;
+    }
+
+    /// After a drag that started in a grabbing popup: the popup gets its
+    /// pointer and keyboard grab back, if it is still open.
+    pub fn restore_popup_grab(&mut self) {
+        if !self.dnd_from_popup || self.pointer.is_grabbed() {
+            return;
+        }
+        self.dnd_from_popup = false;
+        let Some(grab) = self.popup_grab.clone() else {
+            return;
+        };
+        if grab.has_ended() {
+            return;
+        }
+        let serial = grab.serial();
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(
+                self,
+                smithay::desktop::PopupKeyboardGrab::new(&grab),
+                serial,
+            );
+        }
+        let pointer = self.pointer.clone();
+        pointer.set_grab(
+            self,
+            smithay::desktop::PopupPointerGrab::new(&grab),
+            serial,
+            smithay::input::pointer::Focus::Keep,
+        );
     }
 }

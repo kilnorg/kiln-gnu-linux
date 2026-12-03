@@ -35,29 +35,35 @@ impl Category {
 pub enum Page {
     Appearance,
     Wallpaper,
+    LoginScreen,
     Animation,
     Taskbar,
     StartMenu,
     Windows,
     Displays,
+    Keyboard,
     Sound,
     Network,
+    Bluetooth,
     Power,
     DefaultApps,
     About,
 }
 
 impl Page {
-    pub const ALL: [Page; 12] = [
+    pub const ALL: [Page; 15] = [
         Page::Appearance,
         Page::Wallpaper,
+        Page::LoginScreen,
         Page::Animation,
         Page::Taskbar,
         Page::StartMenu,
         Page::Windows,
         Page::Displays,
+        Page::Keyboard,
         Page::Sound,
         Page::Network,
+        Page::Bluetooth,
         Page::Power,
         Page::DefaultApps,
         Page::About,
@@ -67,13 +73,16 @@ impl Page {
         match self {
             Page::Appearance => "appearance",
             Page::Wallpaper => "wallpaper",
+            Page::LoginScreen => "login-screen",
             Page::Animation => "animation",
             Page::Taskbar => "taskbar",
             Page::StartMenu => "start-menu",
             Page::Windows => "windows",
             Page::Displays => "displays",
+            Page::Keyboard => "keyboard",
             Page::Sound => "sound",
             Page::Network => "network",
+            Page::Bluetooth => "bluetooth",
             Page::Power => "power",
             Page::DefaultApps => "default-apps",
             Page::About => "about",
@@ -89,13 +98,16 @@ impl Page {
         match self {
             Page::Appearance => "Appearance",
             Page::Wallpaper => "Wallpaper",
+            Page::LoginScreen => "Login screen",
             Page::Animation => "Animation",
             Page::Taskbar => "Taskbar",
-            Page::StartMenu => "Start menu",
+            Page::StartMenu => "Launcher",
             Page::Windows => "Windows",
             Page::Displays => "Displays",
+            Page::Keyboard => "Keyboard",
             Page::Sound => "Sound",
             Page::Network => "Network",
+            Page::Bluetooth => "Bluetooth",
             Page::Power => "Power",
             Page::DefaultApps => "Default apps",
             Page::About => "About",
@@ -106,13 +118,16 @@ impl Page {
         match self {
             Page::Appearance => "Theme, colour, shape, paper and type for every Glaze surface.",
             Page::Wallpaper => "The picture on the desktop, per scheme and per monitor.",
+            Page::LoginScreen => "",
             Page::Animation => "How quickly and how smoothly things move.",
             Page::Taskbar => "Edge, size, buttons, sections, tray and clock.",
             Page::StartMenu => "Menu style, size and the apps pinned to it.",
             Page::Windows => "Stacking or tiling, gaps, focus and keyboard shortcuts.",
             Page::Displays => "Resolution, scale, rotation and arrangement of outputs.",
+            Page::Keyboard => "Keyboard layout.",
             Page::Sound => "Output volume and mute.",
-            Page::Network => "Connections and addresses.",
+            Page::Network => "Wi-Fi and network connections.",
+            Page::Bluetooth => "Pair and connect Bluetooth devices.",
             Page::Power => "Battery, power supply and energy-saving options.",
             Page::DefaultApps => "Which application opens links, folders and files.",
             Page::About => "Your system, Glaze, this computer and licences.",
@@ -124,13 +139,16 @@ impl Page {
         match self {
             Page::Appearance => "appearance",
             Page::Wallpaper => "wallpaper",
+            Page::LoginScreen => "lock",
             Page::Animation => "animation",
             Page::Taskbar => "taskbar",
             Page::StartMenu => "start",
             Page::Windows => "layout-tile",
             Page::Displays => "display",
+            Page::Keyboard => "keyboard",
             Page::Sound => "volume-high",
             Page::Network => "network-wired",
+            Page::Bluetooth => "bluetooth",
             Page::Power => "power",
             Page::DefaultApps => "apps",
             Page::About => "about",
@@ -139,7 +157,9 @@ impl Page {
 
     pub const fn category(self) -> Category {
         match self {
-            Page::Appearance | Page::Wallpaper | Page::Animation => Category::Personalise,
+            Page::Appearance | Page::Wallpaper | Page::LoginScreen | Page::Animation => {
+                Category::Personalise
+            }
             Page::Taskbar | Page::StartMenu | Page::Windows => Category::Desktop,
             _ => Category::System,
         }
@@ -155,6 +175,7 @@ impl Page {
             Page::Appearance => [
                 "appearance.theme",
                 "appearance.scheme",
+                "appearance.scheme_mode",
                 "appearance.amoled",
                 "appearance.theme_file",
                 "appearance.accent",
@@ -181,7 +202,8 @@ impl Page {
                 x("wallpaper"),
             ],
             Page::Animation => vec![m("motion"), m("appearance.reduced_motion")],
-            Page::Windows => vec![x("windows"), x("keybindings")],
+            Page::Windows => vec![x("windows")],
+            Page::Keyboard => vec![m("keyboard")],
             Page::DefaultApps => vec![x("default_apps")],
             _ => Vec::new(),
         }
@@ -239,8 +261,8 @@ pub const STATIC: &[Entry] = &[
         "appearance.theme",
         Appearance,
         "Theme",
-        "Theme family",
-        "clay classic windows 2000 style look",
+        "Desktop theme",
+        "terracotta grey gray orange green blue clay classic palette",
         Shell,
     ),
     e(
@@ -255,8 +277,8 @@ pub const STATIC: &[Entry] = &[
         "appearance.theme_file",
         Appearance,
         "Theme",
-        "Theme file",
-        "import export shared custom toml",
+        "Save or import themes",
+        "export share custom theme file toml",
         Shell,
     ),
     e(
@@ -273,6 +295,22 @@ pub const STATIC: &[Entry] = &[
         "Colour",
         "Accent colour",
         "color terracotta highlight contrast picker",
+        Shell,
+    ),
+    e(
+        "theme.background",
+        Appearance,
+        "Customize theme",
+        "Background colour",
+        "color theme canvas",
+        Shell,
+    ),
+    e(
+        "theme.taskbar",
+        Appearance,
+        "Customize theme",
+        "Taskbar colour",
+        "color theme panel",
         Shell,
     ),
     e(
@@ -318,7 +356,7 @@ pub const STATIC: &[Entry] = &[
     e(
         "appearance.reduced_effects",
         Appearance,
-        "Paper",
+        "Accessibility",
         "Reduced effects",
         "performance flat no shadows no texture battery",
         Shell,
@@ -389,36 +427,21 @@ pub const STATIC: &[Entry] = &[
         Shell,
     ),
     e(
-        "wallpaper.variant",
-        Wallpaper,
-        "Picture",
-        "Light or dark variant",
-        "scheme follow night day",
-        Pend,
-    ),
-    e(
-        "wallpaper.fit",
-        Wallpaper,
-        "Picture",
-        "Fit",
-        "fill fit centre center tile stretch zoom",
-        Pend,
-    ),
-    e(
-        "wallpaper.monitors",
-        Wallpaper,
-        "Monitors",
-        "Per-monitor wallpaper",
-        "multi monitor output second screen display",
-        Pend,
-    ),
-    e(
         "desktop.show_icons",
         Wallpaper,
         "Desktop",
         "Desktop icons",
         "shortcuts icons on desktop",
         Shell,
+    ),
+    // Login screen
+    e(
+        "login.style",
+        LoginScreen,
+        "Style",
+        "Login screen",
+        "lightdm greeter sign in lock screen login theme",
+        Imm,
     ),
     // Animation
     e(
@@ -438,12 +461,12 @@ pub const STATIC: &[Entry] = &[
         Shell,
     ),
     e(
-        "motion.stop_motion",
+        "motion.intensity",
         Animation,
         "Motion",
-        "Stop-motion mode",
-        "stepped frames stop motion later",
-        Info,
+        "Window movement",
+        "animation intensity subtle pronounced amount",
+        Shell,
     ),
     e(
         "appearance.reduced_motion",
@@ -598,7 +621,7 @@ pub const STATIC: &[Entry] = &[
         "multi monitor output display second screen",
         Shell,
     ),
-    // Start menu
+    // Launcher
     e(
         "launcher.style",
         StartMenu,
@@ -651,7 +674,7 @@ pub const STATIC: &[Entry] = &[
         "launcher.pinned",
         StartMenu,
         "Pinned apps",
-        "Pinned apps",
+        "Pin an app",
         "favourites favorites pin apps editor",
         Shell,
     ),
@@ -761,6 +784,22 @@ pub const STATIC: &[Entry] = &[
         "arrangement layout x y left right",
         Imm,
     ),
+    e(
+        "keyboard.layout",
+        Keyboard,
+        "Layout",
+        "Keyboard layout",
+        "typing language input Turkish US xkb",
+        Shell,
+    ),
+    e(
+        "keyboard.test",
+        Keyboard,
+        "Layout",
+        "Test layout",
+        "typing keyboard test",
+        Info,
+    ),
     // Sound
     e(
         "sound.volume",
@@ -784,8 +823,16 @@ pub const STATIC: &[Entry] = &[
         "network.wifi",
         Network,
         "Connections",
-        "Wi-Fi",
-        "wireless wlan radio",
+        "Use Wi-Fi",
+        "wireless wlan radio scan internet connect",
+        Imm,
+    ),
+    e(
+        "bluetooth.power",
+        Bluetooth,
+        "Devices",
+        "Use Bluetooth",
+        "bluetooth scan pair connect headphones keyboard mouse",
         Imm,
     ),
     // Power
@@ -796,14 +843,6 @@ pub const STATIC: &[Entry] = &[
         "Battery",
         "charge percent ac adapter",
         Info,
-    ),
-    e(
-        "power.saving",
-        Power,
-        "Energy saving",
-        "Reduced effects",
-        "power saving battery performance",
-        Shell,
     ),
     // Default apps
     e(
@@ -821,14 +860,6 @@ pub const STATIC: &[Entry] = &[
         "File manager",
         "folders directory",
         Imm,
-    ),
-    e(
-        "default_apps.terminal",
-        DefaultApps,
-        "Applications",
-        "Terminal",
-        "console shell",
-        Pend,
     ),
     e(
         "default_apps.editor",
@@ -931,7 +962,7 @@ pub fn all() -> Vec<Entry> {
             group: "Keyboard shortcuts",
             title: a.title,
             keywords: a.keywords,
-            effect: Effect::Pending,
+            effect: Effect::Info,
         });
     }
     v
@@ -961,7 +992,7 @@ mod tests {
             all.iter()
                 .filter(|e| e.group == "Keyboard shortcuts")
                 .count(),
-            20
+            keys::ACTIONS.len()
         );
     }
 
@@ -983,7 +1014,15 @@ mod tests {
         ];
         for e in STATIC {
             let section = e.id.split('.').next().unwrap();
-            if ["panel", "launcher", "appearance", "desktop", "motion", "branding"].contains(&section)
+            if [
+                "panel",
+                "launcher",
+                "appearance",
+                "desktop",
+                "motion",
+                "branding",
+            ]
+            .contains(&section)
                 && e.effect == Effect::Shell
             {
                 let t = defaults.as_table().unwrap();

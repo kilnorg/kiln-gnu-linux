@@ -14,25 +14,16 @@ use crate::catalog::{self, Effect, Page};
 use crate::store::Doc;
 use crate::ui::{App, IconTone};
 
-pub fn header_button(icon: &'static str, label: &str) -> gtk::Button {
-    let b = gtk::Button::new();
+pub fn action_button(label: &str) -> gtk::Button {
+    let b = gtk::Button::with_label(label);
     b.add_css_class("fs-btn");
-    let bx = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    if let Some(svg) = crate::assets::icon(icon) {
-        // Header glyphs use the theme ink via CSS colour at render time; a
-        // neutral ink keeps them legible before the first style pass.
-        let _ = svg;
-    }
-    let l = gtk::Label::new(Some(label));
-    bx.append(&l);
-    b.set_child(Some(&bx));
     b.update_property(&[gtk::accessible::Property::Label(
         label.trim_end_matches('…'),
     )]);
     b
 }
 
-/// Page scaffold: scrolled column with serif title and blurb.
+/// Page scaffold with a title and scrolled content.
 pub struct PageBuilder {
     pub content: gtk::Box,
     pub scroller: gtk::ScrolledWindow,
@@ -42,29 +33,21 @@ impl PageBuilder {
     pub fn new(app: &App, page: Page) -> PageBuilder {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
         content.add_css_class("fs-page");
-        let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        head.append(&app.icon(page.icon(), 30, IconTone::Ink));
-        let tv = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let t = gtk::Label::new(Some(page.title()));
         t.add_css_class("fs-page-title");
         t.set_xalign(0.0);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
-        let b = gtk::Label::new(Some(page.blurb()));
-        b.add_css_class("fs-page-blurb");
-        b.set_xalign(0.0);
-        b.set_wrap(true);
-        tv.append(&t);
-        tv.append(&b);
-        head.append(&tv);
-        content.append(&head);
+        content.append(&t);
         let clamp = gtk::Box::new(gtk::Orientation::Vertical, 0);
         clamp.set_halign(gtk::Align::Fill);
         clamp.set_hexpand(true);
         clamp.append(&content);
-        content.set_size_request(560, -1);
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        scroller.set_child(Some(&clamp));
+        let viewport = gtk::Viewport::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
+        viewport.set_scroll_to_focus(true);
+        viewport.set_child(Some(&clamp));
+        scroller.set_child(Some(&viewport));
         // Centre a column of at most 880 px: the horizontal adjustment's
         // page size is the scroller's width (also with policy Never).
         {
@@ -93,6 +76,7 @@ impl PageBuilder {
 /// A paper card with a serif title and optional note.
 pub struct Card {
     pub frame: gtk::Box,
+    pub heading: gtk::Box,
     body: gtk::Box,
     count: Cell<usize>,
     pub note: gtk::Label,
@@ -104,11 +88,15 @@ impl Card {
         frame.add_css_class("fs-card");
         let head = gtk::Box::new(gtk::Orientation::Vertical, 2);
         head.add_css_class("fs-card-head");
+        head.set_visible(!title.is_empty() || note.is_some());
+        let heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let t = gtk::Label::new(Some(title));
         t.add_css_class("fs-card-title");
         t.set_xalign(0.0);
+        t.set_hexpand(true);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
-        head.append(&t);
+        heading.append(&t);
+        head.append(&heading);
         let n = gtk::Label::new(note);
         n.add_css_class("fs-card-note");
         n.set_xalign(0.0);
@@ -121,6 +109,7 @@ impl Card {
         frame.append(&body);
         Card {
             frame,
+            heading,
             body,
             count: Cell::new(0),
             note: n,
@@ -138,6 +127,55 @@ impl Card {
     }
 }
 
+/// Collapsed "Advanced" section at the end of a page, for settings most
+/// people never change. Closed by default; a search jump opens it
+/// (see [`open_expanders`]).
+pub struct Advanced {
+    pub root: gtk::Expander,
+    body: gtk::Box,
+}
+
+impl Advanced {
+    pub fn new(app: &App, page: Page) -> Advanced {
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
+        body.set_margin_top(10);
+        let root = gtk::Expander::new(Some("Advanced"));
+        root.add_css_class("fs-advanced");
+        root.set_child(Some(&body));
+        app.register_advanced(page, &root);
+        Advanced { root, body }
+    }
+
+    pub fn add(&self, w: &impl IsA<gtk::Widget>) {
+        self.body.append(w);
+    }
+}
+
+/// Find the target even if GTK has detached an expander's collapsed content.
+pub fn open_expanders(root: &gtk::Widget, target: &gtk::Widget) -> bool {
+    if let Some(expander) = root.downcast_ref::<gtk::Expander>() {
+        let Some(body) = expander.child() else {
+            return false;
+        };
+        let opened_inside = open_expanders(&body, target);
+        if !expander.is_expanded()
+            && (opened_inside || target == &body || target.is_ancestor(&body))
+        {
+            expander.set_expanded(true);
+            return true;
+        }
+        return opened_inside;
+    }
+    let mut next = root.first_child();
+    while let Some(child) = next {
+        if open_expanders(&child, target) {
+            return true;
+        }
+        next = child.next_sibling();
+    }
+    false
+}
+
 /// A setting row: title (from the catalogue) + subtitle on the left, control
 /// on the right, inline error underneath. Registered for search jumps.
 pub struct Row {
@@ -147,24 +185,12 @@ pub struct Row {
     pub sub: gtk::Label,
 }
 
-impl Row {
-    pub fn set_error(&self, msg: Option<&str>) {
-        match msg {
-            Some(m) => {
-                self.error.set_text(m);
-                self.error.set_visible(true);
-            }
-            None => self.error.set_visible(false),
-        }
-    }
-}
-
 pub fn row(app: &App, id: &'static str, sub: Option<&str>, control: &impl IsA<gtk::Widget>) -> Row {
     let e = catalog::find(id);
     let title_text = e.as_ref().map(|e| e.title).unwrap_or(id);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 4);
     root.add_css_class("fs-row");
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let left = gtk::Box::new(gtk::Orientation::Vertical, 2);
     left.set_hexpand(true);
     left.set_valign(gtk::Align::Center);
@@ -172,25 +198,17 @@ pub fn row(app: &App, id: &'static str, sub: Option<&str>, control: &impl IsA<gt
     let title = gtk::Label::new(Some(title_text));
     title.add_css_class("fs-row-title");
     title.set_xalign(0.0);
+    title.set_wrap(true);
     tl.append(&title);
-    if let Some(e) = &e {
-        match e.effect {
-            Effect::Pending => {
-                let b = gtk::Label::new(Some("saved only"));
-                b.add_css_class("fs-badge");
-                b.set_tooltip_text(Some(
-                    "Saved to settings.toml. No Glaze component reads this yet (see docs/settings-needs.md).",
-                ));
-                tl.append(&b);
-            }
-            Effect::Immediate => {
-                let b = gtk::Label::new(Some("applies now"));
-                b.add_css_class("fs-badge");
-                b.set_tooltip_text(Some("Applied to the running session immediately."));
-                tl.append(&b);
-            }
-            _ => {}
-        }
+    if e.as_ref()
+        .is_some_and(|entry| entry.effect == Effect::Pending)
+    {
+        let b = gtk::Label::new(Some("saved only"));
+        b.add_css_class("fs-badge");
+        b.set_tooltip_text(Some(
+            "Stored for later. The current session does not use this value.",
+        ));
+        tl.append(&b);
     }
     left.append(&tl);
     let s = gtk::Label::new(sub);
@@ -256,6 +274,7 @@ pub fn info_row(title: &str, value: &str) -> gtk::Box {
     t.add_css_class("fs-row-title");
     t.set_xalign(0.0);
     t.set_size_request(170, -1);
+    t.set_wrap(true);
     let v = gtk::Label::new(Some(value));
     v.add_css_class("fs-value");
     v.set_xalign(0.0);
@@ -327,6 +346,10 @@ where
 {
     let (bx, btns) = segmented(labels, selected);
     let r = row(app, id, sub, &bx);
+    if let Some(selected) = btns.get(selected) {
+        app.register(id, &r.root, selected);
+    }
+    let buttons: Rc<[_]> = btns.iter().map(|button| button.downgrade()).collect();
     let cur = Rc::new(Cell::new(selected));
     let on = Rc::new(on);
     let err = r.error.clone();
@@ -334,7 +357,7 @@ where
         let a = app.clone();
         let cur = cur.clone();
         let on = on.clone();
-        let btns2 = btns.clone();
+        let buttons = buttons.clone();
         let err = err.clone();
         b.connect_toggled(move |t| {
             if a.building.get() || !t.is_active() || cur.get() == i {
@@ -349,7 +372,10 @@ where
                     err.set_text(&e);
                     err.set_visible(true);
                     a.building.set(true);
-                    btns2[cur.get()].set_active(true);
+                    if let Some(previous) = buttons.get(cur.get()).and_then(glib::WeakRef::upgrade)
+                    {
+                        previous.set_active(true);
+                    }
                     a.building.set(false);
                 }
             }
@@ -669,21 +695,26 @@ pub fn dialog(
     }
     card.append(&row);
     w.set_child(Some(&card));
-    let key = gtk::EventControllerKey::new();
-    let wc = w.clone();
-    key.connect_key_pressed(move |_, k, _, _| {
-        if k == gtk::gdk::Key::Escape {
-            wc.close();
-            return glib::Propagation::Stop;
-        }
-        glib::Propagation::Proceed
-    });
-    w.add_controller(key);
+    close_on_escape(&w);
     w.present();
     if let Some(b) = buttons.first() {
         b.grab_focus();
     }
     w
+}
+
+pub fn close_on_escape(window: &gtk::Window) {
+    let key = gtk::EventControllerKey::new();
+    key.connect_key_pressed(move |key, k, _, _| {
+        if k == gtk::gdk::Key::Escape {
+            if let Some(window) = key.widget().and_downcast::<gtk::Window>() {
+                window.close();
+            }
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    window.add_controller(key);
 }
 
 /// Confirm a destructive or important action. Focus starts on Cancel.
@@ -706,33 +737,17 @@ pub fn confirm(
         yes.add_css_class("fs-danger");
     }
     let w = dialog(app, title, &l, vec![cancel.clone(), yes.clone()]);
-    let wc = w.clone();
-    cancel.connect_clicked(move |_| wc.close());
-    let wc = w.clone();
-    yes.connect_clicked(move |_| {
-        wc.close();
-        on_yes();
+    let wc = w.downgrade();
+    cancel.connect_clicked(move |_| {
+        if let Some(window) = wc.upgrade() {
+            window.close();
+        }
     });
-}
-
-/// Smoothly scroll an adjustment (eased, frame-clock paced; instant when
-/// `ms` is 0).
-pub fn animate_adjustment(adj: &gtk::Adjustment, target: f64, ms: u32) {
-    let start = adj.value();
-    if ms == 0 || (target - start).abs() < 1.0 {
-        adj.set_value(target);
-        return;
-    }
-    let adj = adj.clone();
-    let t0 = std::time::Instant::now();
-    glib::timeout_add_local(Duration::from_millis(16), move || {
-        let t = (t0.elapsed().as_millis() as f64 / ms as f64).min(1.0);
-        let e = 1.0 - (1.0 - t).powi(3);
-        adj.set_value(start + (target - start) * e);
-        if t >= 1.0 {
-            glib::ControlFlow::Break
-        } else {
-            glib::ControlFlow::Continue
+    let wc = w.downgrade();
+    yes.connect_clicked(move |_| {
+        if let Some(window) = wc.upgrade() {
+            window.close();
+            on_yes();
         }
     });
 }
@@ -746,12 +761,15 @@ pub fn empty_state(app: &App, icon: &'static str, title: &str, body: &str) -> gt
     let t = gtk::Label::new(Some(title));
     t.add_css_class("fs-empty-title");
     t.set_xalign(0.0);
-    let d = gtk::Label::new(Some(body));
-    d.add_css_class("fs-row-sub");
-    d.set_xalign(0.0);
-    d.set_wrap(true);
+    t.set_wrap(true);
     v.append(&t);
-    v.append(&d);
+    if !body.is_empty() {
+        let d = gtk::Label::new(Some(body));
+        d.add_css_class("fs-row-sub");
+        d.set_xalign(0.0);
+        d.set_wrap(true);
+        v.append(&d);
+    }
     b.append(&v);
     b
 }
@@ -781,6 +799,7 @@ pub fn order_list(
 ) -> OrderList {
     let list = gtk::ListBox::new();
     list.add_css_class("fs-plain");
+    list.add_css_class("fs-order-list");
     list.set_selection_mode(gtk::SelectionMode::None);
     let state = Rc::new(RefCell::new(items));
     let on_change: OrderChanged = Rc::new(on_change);
@@ -821,8 +840,14 @@ fn fill(
                 "Show {}",
                 it.label
             ))]);
-            let (st, l, oc, a) = (state.clone(), list.clone(), on_change.clone(), app.clone());
+            let (st, l, oc, a) = (
+                state.clone(),
+                list.downgrade(),
+                on_change.clone(),
+                app.clone(),
+            );
             c.connect_toggled(move |c| {
+                let Some(l) = l.upgrade() else { return };
                 let prev = st.borrow().clone();
                 st.borrow_mut()[i].on = c.is_active();
                 let cur = st.borrow().clone();
@@ -860,8 +885,14 @@ fn fill(
         b.append(&up);
         b.append(&down);
         let mover = |delta: i32| {
-            let (st, l, oc, a) = (state.clone(), list.clone(), on_change.clone(), app.clone());
+            let (st, l, oc, a) = (
+                state.clone(),
+                list.downgrade(),
+                on_change.clone(),
+                app.clone(),
+            );
             move || {
+                let Some(l) = l.upgrade() else { return };
                 let j = i as i32 + delta;
                 if j < 0 || j as usize >= st.borrow().len() {
                     return;
@@ -888,8 +919,14 @@ fn fill(
         down.connect_clicked(move |_| md());
         if it.removable {
             let rm = mk("close", "Remove", true);
-            let (st, l, oc, a) = (state.clone(), list.clone(), on_change.clone(), app.clone());
+            let (st, l, oc, a) = (
+                state.clone(),
+                list.downgrade(),
+                on_change.clone(),
+                app.clone(),
+            );
             rm.connect_clicked(move |_| {
+                let Some(l) = l.upgrade() else { return };
                 let prev = st.borrow().clone();
                 st.borrow_mut().remove(i);
                 let cur = st.borrow().clone();
@@ -927,16 +964,28 @@ fn fill(
         grip.add_controller(src);
         let drop = gtk::DropTarget::new(u32::static_type(), gtk::gdk::DragAction::MOVE);
         {
-            let r2 = row.clone();
+            let r2 = row.downgrade();
             drop.connect_enter(move |_, _, _| {
-                r2.add_css_class("fs-drop-target");
+                if let Some(row) = r2.upgrade() {
+                    row.add_css_class("fs-drop-target");
+                }
                 gtk::gdk::DragAction::MOVE
             });
-            let r3 = row.clone();
-            drop.connect_leave(move |_| r3.remove_css_class("fs-drop-target"));
+            let r3 = row.downgrade();
+            drop.connect_leave(move |_| {
+                if let Some(row) = r3.upgrade() {
+                    row.remove_css_class("fs-drop-target");
+                }
+            });
         }
-        let (st, l, oc, a) = (state.clone(), list.clone(), on_change.clone(), app.clone());
+        let (st, l, oc, a) = (
+            state.clone(),
+            list.downgrade(),
+            on_change.clone(),
+            app.clone(),
+        );
         drop.connect_drop(move |_, v, _, _| {
+            let Some(l) = l.upgrade() else { return false };
             let Ok(from) = v.get::<u32>() else {
                 return false;
             };

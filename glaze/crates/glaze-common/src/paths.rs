@@ -133,7 +133,6 @@ pub fn runtime_dir() -> PathBuf {
 pub fn current_uid() -> u32 {
     #[cfg(unix)]
     {
-        // The audit login UID may be unset; use the actual process UID.
         unsafe { getuid() }
     }
     #[cfg(not(unix))]

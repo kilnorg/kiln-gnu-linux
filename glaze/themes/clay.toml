@@ -10,7 +10,7 @@ name = "Glaze Clay"
 schema = 1
 base = "clay"
 author = "Glaze"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [palette.light]
 accent = "#d97757"

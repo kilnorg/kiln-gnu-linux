@@ -43,6 +43,25 @@ impl CompositorHandler for State {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        // A popup unmapping (NULL buffer): snapshot it for the close
+        // animation before the buffer handler drops its texture.
+        if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface) {
+            let unmapping = with_states(surface, |st| {
+                matches!(
+                    st.cached_state
+                        .get::<smithay::wayland::compositor::SurfaceAttributes>()
+                        .current()
+                        .buffer,
+                    Some(smithay::wayland::compositor::BufferAssignment::Removed)
+                )
+            });
+            if unmapping {
+                self.ghost_popup(&popup);
+            }
+        }
+        if self.dnd_icon.as_ref() == Some(surface) {
+            self.dnd_icon_offset += take_buffer_delta(surface);
+        }
         on_commit_buffer_handler::<Self>(surface);
 
         if !is_sync_subsurface(surface) {
@@ -228,4 +247,17 @@ impl State {
             self.update_work_area();
         }
     }
+}
+
+/// The surface offset this commit applied (`wl_surface.offset` or attach
+/// dx/dy), consumed so it is counted once.
+pub fn take_buffer_delta(surface: &WlSurface) -> Point<i32, smithay::utils::Logical> {
+    with_states(surface, |st| {
+        st.cached_state
+            .get::<smithay::wayland::compositor::SurfaceAttributes>()
+            .current()
+            .buffer_delta
+            .take()
+            .unwrap_or_default()
+    })
 }

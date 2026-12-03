@@ -1,0 +1,30 @@
+[meta]
+name = "Blue"
+schema = 1
+base = "clay"
+author = "Glaze"
+license = "MIT"
+
+[palette.light]
+canvas = "#e4edf1"
+surface = "#f0f6f8"
+surface_raised = "#f9fdfe"
+surface_sunken = "#dce8ef"
+panel = "#eaf2f6"
+border = "#a6bcc8"
+accent = "#315c78"
+accent_soft = "#dcebf4"
+accent_soft_text = "#23465d"
+focus = "#315c78"
+
+[palette.dark]
+canvas = "#19232d"
+surface = "#212d3a"
+surface_raised = "#293849"
+surface_sunken = "#16202a"
+panel = "#1c2733"
+border = "#52697d"
+accent = "#a1c6e6"
+accent_soft = "#344d63"
+accent_soft_text = "#dbeaf5"
+focus = "#a1c6e6"

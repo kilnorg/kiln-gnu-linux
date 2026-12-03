@@ -215,7 +215,9 @@ impl WindowManager {
         let base_y = area.y + (area.h - h) / 2 - CASCADE_STEP * (CASCADE_WRAP / 2);
         let offset = self.cascade * CASCADE_STEP;
         self.cascade = (self.cascade + 1) % CASCADE_WRAP;
-        clamp_visible(Rect::new(base_x + offset, base_y + offset, w, h), area)
+        let x = (base_x + offset).clamp(area.x, area.x + (area.w - w).max(0));
+        let y = (base_y + offset).clamp(area.y, area.y + (area.h - h).max(0));
+        Rect::new(x, y, w, h)
     }
 
     /// Forget a window. Focus moves to the topmost visible window.
@@ -352,6 +354,15 @@ impl WindowManager {
                 w.pinned_floating = true;
             }
         }
+    }
+
+    /// Where an interactive move may put `r`: the top edge (the title bar)
+    /// stays between the top of the work area and a grabbable strip above
+    /// its bottom (the taskbar), and a strip stays on screen sideways. The
+    /// size is kept.
+    pub fn clamp_move(&self, r: Rect) -> Rect {
+        let c = clamp_visible(r, self.work_area);
+        Rect::new(c.x, c.y, r.w, r.h)
     }
 
     /// The most recently minimised window that still is.
@@ -731,8 +742,11 @@ fn clamp_visible(r: Rect, area: Rect) -> Rect {
     const KEEP: i32 = 48;
     let w = r.w.min(area.w.max(1));
     let h = r.h.min(area.h.max(1));
-    let x = r.x.clamp(area.x - w + KEEP, area.right() - KEEP);
-    let y = r.y.clamp(area.y, area.bottom() - KEEP);
+    let min_x = area.x - w + KEEP;
+    let max_x = (area.right() - KEEP).max(min_x);
+    let max_y = (area.bottom() - KEEP).max(area.y);
+    let x = r.x.clamp(min_x, max_x);
+    let y = r.y.clamp(area.y, max_y);
     Rect::new(x, y, w, h)
 }
 
@@ -753,6 +767,18 @@ mod tests {
     }
 
     #[test]
+    fn moves_keep_the_title_bar_out_from_under_the_taskbar() {
+        let mut m = WindowManager::new(Rect::new(0, 0, 1280, 800));
+        m.set_output(Rect::new(0, 0, 1280, 800), Rect::new(0, 0, 1280, 760));
+        let r = m.clamp_move(Rect::new(100, 790, 640, 400));
+        assert_eq!((r.y, r.w, r.h), (760 - 48, 640, 400));
+        let r = m.clamp_move(Rect::new(100, -50, 640, 400));
+        assert_eq!(r.y, 0);
+        let r = m.clamp_move(Rect::new(1270, 100, 640, 400));
+        assert_eq!(r.x, 1280 - 48);
+    }
+
+    #[test]
     fn new_windows_are_focused_raised_and_inside() {
         let mut m = wm();
         let a = m.add_window(Some("foot".into()), "a", (640, 400), false);
@@ -763,6 +789,16 @@ mod tests {
         let rb = rect_of(&m, &b);
         assert_ne!((ra.x, ra.y), (rb.x, rb.y), "cascade offsets new windows");
         assert!(m.work_area().contains(&ra));
+    }
+
+    #[test]
+    fn cascade_keeps_large_new_windows_inside_the_work_area() {
+        let area = Rect::new(0, 0, 1280, 760);
+        let mut wm = WindowManager::new(area);
+        for _ in 0..CASCADE_WRAP {
+            let id = wm.add_window(None, "Settings", (1120, 740), false);
+            assert!(area.contains(&rect_of(&wm, &id)));
+        }
     }
 
     #[test]

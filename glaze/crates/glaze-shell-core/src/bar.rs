@@ -217,7 +217,12 @@ pub fn task_buttons(
     // which changes on every focus change. Buttons keep creation order
     // (numeric window ids grow monotonically on Sway); non-numeric ids keep
     // their reported order after the numeric ones.
-    live.sort_by_key(|w| w.id.parse::<u64>().unwrap_or(u64::MAX));
+    live.sort_by_key(|w| {
+        w.id.rsplit('-')
+            .next()
+            .and_then(|n| n.parse::<u64>().ok())
+            .unwrap_or(u64::MAX)
+    });
     let mut buttons = match grouping {
         GroupingMode::Always => build(&live, apps, true, labels, m),
         GroupingMode::Never => build(&live, apps, false, labels, m),
@@ -390,11 +395,23 @@ const DEFAULT_PIN_CATEGORIES: &[(&str, &[&str])] = &[
     ),
     (
         "FileManager",
-        &["org.taoci.Files", "thunar", "org.gnome.Nautilus", "pcmanfm", "nemo"],
+        &[
+            "org.taoci.Files",
+            "thunar",
+            "org.gnome.Nautilus",
+            "pcmanfm",
+            "nemo",
+        ],
     ),
     (
         "TerminalEmulator",
-        &["org.taoci.Terminal", "foot", "org.gnome.Console", "kitty", "alacritty"],
+        &[
+            "org.taoci.Terminal",
+            "foot",
+            "org.gnome.Console",
+            "kitty",
+            "alacritty",
+        ],
     ),
     ("Settings", &["glaze-settings"]),
 ];
@@ -679,10 +696,19 @@ mod tests {
             ]
         );
         with_settings.push(app("org.taoci.Files", "Taoci Files", &["FileManager"]));
-        with_settings.push(app("org.taoci.Terminal", "Taoci Terminal", &["TerminalEmulator"]));
+        with_settings.push(app(
+            "org.taoci.Terminal",
+            "Taoci Terminal",
+            &["TerminalEmulator"],
+        ));
         assert_eq!(
             effective_pins(&[], true, &with_settings),
-            vec!["firefox-esr", "org.taoci.Files", "org.taoci.Terminal", "glaze-settings"]
+            vec![
+                "firefox-esr",
+                "org.taoci.Files",
+                "org.taoci.Terminal",
+                "glaze-settings"
+            ]
         );
         assert!(effective_pins(&[], false, &apps).is_empty());
         let user = vec!["vim".to_string(), "vim".to_string(), " ".to_string()];

@@ -21,6 +21,8 @@ mod cli;
 mod colourscheme;
 mod desktop_apps;
 mod keys;
+#[cfg(target_os = "linux")]
+mod radios;
 mod search;
 mod store;
 mod style;

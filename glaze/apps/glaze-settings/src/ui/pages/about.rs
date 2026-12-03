@@ -66,8 +66,11 @@ pub fn build(app: &App) -> gtk::Widget {
             } else {
                 crate::assets::TAOCI_LOCKUP_FULL
             };
-            // brush lockup, viewBox 1016x256: render it 192 px tall
-            let sized = svg.replacen("<svg ", "<svg width=\"762\" height=\"192\" ", 1);
+            let sized = svg.replacen(
+                "width=\"1385\" height=\"256\"",
+                "width=\"1039\" height=\"192\"",
+                1,
+            );
             if let Ok(t) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(sized.into_bytes())) {
                 pic.set_paintable(Some(&t));
             }
@@ -78,6 +81,18 @@ pub fn build(app: &App) -> gtk::Widget {
             Ok(t) => pic.set_paintable(Some(&t)),
             Err(_) => set_symbol(&pic, dark),
         },
+        // The distro's own artwork; a lockup already carries the name.
+        Logo::Distro(a) => match a.pick(dark).and_then(|i| {
+            gdk::Texture::from_filename(&i.path)
+                .ok()
+                .map(|t| (t, i.has_name))
+        }) {
+            Some((t, has_name)) => {
+                pic.set_paintable(Some(&t));
+                show_name = !has_name;
+            }
+            None => set_symbol(&pic, dark),
+        },
     }
     pic.set_can_shrink(true);
     pic.set_content_fit(gtk::ContentFit::Contain);
@@ -87,7 +102,7 @@ pub fn build(app: &App) -> gtk::Widget {
     pic.set_margin_end(40);
     pic.set_alternative_text(Some(&brand.name));
     hero.append(&pic);
-    if show_name || brand.name != "Taoci GNU/Linux" {
+    if show_name {
         let name = gtk::Label::new(Some(&brand.name));
         name.add_css_class("fs-card-title");
         name.set_wrap(true);
@@ -99,47 +114,6 @@ pub fn build(app: &App) -> gtk::Widget {
     tag.set_margin_bottom(20);
     hero.append(&tag);
     page.add(&hero);
-
-    // Branding override -----------------------------------------------------------
-    let brd = Card::new(
-        "Branding",
-        Some(
-            "Auto follows /etc/os-release: Taoci artwork on Taoci, the neutral Glaze mark elsewhere.",
-        ),
-    );
-    let (r, _) = widgets::entry(
-        app,
-        "branding.logo",
-        &cfg.branding.logo,
-        "auto",
-        Some("auto, taoci, glaze, or the path of an image file."),
-        |t| {
-            let t = t.trim();
-            let ok = t.is_empty()
-                || ["auto", "taoci", "glaze"].contains(&t.to_ascii_lowercase().as_str())
-                || std::path::Path::new(t).is_file();
-            if ok {
-                Ok(())
-            } else {
-                Err("Use auto, taoci, glaze or the path of an existing image.".into())
-            }
-        },
-        |a, t| set_branding(a, "branding.logo", t, "Logo"),
-    );
-    app.register("branding.logo", &r.root, &r.root);
-    brd.add(&r.root);
-    let (r, _) = widgets::entry(
-        app,
-        "branding.name",
-        &cfg.branding.name,
-        "auto",
-        Some("auto uses the name from os-release."),
-        |_| Ok(()),
-        |a, t| set_branding(a, "branding.name", t, "System name"),
-    );
-    app.register("branding.name", &r.root, &r.root);
-    brd.add(&r.root);
-    page.add(&brd.frame);
 
     // System ------------------------------------------------------------------
     let info = sysinfo::probe_about();
@@ -175,21 +149,20 @@ pub fn build(app: &App) -> gtk::Widget {
     if !info.hostname.is_empty() {
         sys.add(&widgets::info_row("Computer name", &info.hostname));
     }
-    sys.add(&widgets::info_row(
-        "Other apps",
-        &match crate::colourscheme::last_applied() {
-            Some(s) => format!(
-                "GTK and portal apps: {} (glaze-colour-scheme)",
-                crate::colourscheme::arg(s)
-            ),
-            None => "GTK and portal apps: not switched by Glaze yet".into(),
-        },
+    page.add(&sys.frame);
+
+    let display = Card::new("System details", None);
+    display.add(&widgets::info_row(
+        "GTK app colours",
+        crate::colourscheme::last_applied()
+            .map(ColorScheme::label)
+            .unwrap_or("Set by each app"),
     ));
-    sys.add(&widgets::info_row(
+    display.add(&widgets::info_row(
         "Qt apps",
         &crate::colourscheme::qt_status(),
     ));
-    sys.add(&widgets::info_row(
+    display.add(&widgets::info_row(
         "Display server",
         &sysinfo::compositor_name(),
     ));
@@ -199,7 +172,7 @@ pub fn build(app: &App) -> gtk::Widget {
         .and_then(|n| n.renderer())
         .map(|r| r.type_().name().trim_start_matches("Gsk").to_string())
         .unwrap_or_else(|| "GTK".into());
-    sys.add(&widgets::info_row(
+    display.add(&widgets::info_row(
         "Toolkit",
         &format!(
             "GTK {}.{}.{} ({renderer})",
@@ -208,27 +181,17 @@ pub fn build(app: &App) -> gtk::Widget {
             gtk::micro_version()
         ),
     ));
-    page.add(&sys.frame);
 
-    let glaze = Card::new("Glaze", None);
-    let r = widgets::info_row(
-        "Glaze",
-        &format!(
-            "{} (glaze-common), design system {}",
-            glaze_common::VERSION,
-            glaze_design::VERSION
-        ),
-    );
+    let r = widgets::info_row("Glaze desktop", glaze_common::VERSION);
     app.register("about.glaze", &r, &r);
-    glaze.add(&r);
-    glaze.add(&widgets::info_row(
+    display.add(&r);
+    display.add(&widgets::info_row(
         "Settings app",
-        &format!("glaze-settings {}", env!("CARGO_PKG_VERSION")),
+        env!("CARGO_PKG_VERSION"),
     ));
-    page.add(&glaze.frame);
 
     let lic = Card::new("Licences", None);
-    let r = widgets::info_row("Glaze", "MIT OR Apache-2.0");
+    let r = widgets::info_row("Glaze", env!("CARGO_PKG_LICENSE"));
     app.register("about.licences", &r, &r);
     lic.add(&r);
     lic.add(&widgets::info_row("Artwork", "Wallpapers, ink icons, paper textures, the Glaze mark and the Taoci logo are original Glaze artwork under the same licence."));
@@ -247,7 +210,6 @@ pub fn build(app: &App) -> gtk::Widget {
             }
         ),
     ));
-    page.add(&lic.frame);
 
     // Configuration ------------------------------------------------------------
     let conf = Card::new("Configuration", Some("Settings are saved as soon as they change. A backup is made before the first change of a session and before every reset."));
@@ -278,7 +240,7 @@ pub fn build(app: &App) -> gtk::Widget {
         widgets::confirm(
             &a,
             "Reset all settings?",
-            "Taskbar, Start menu (including pinned apps), appearance, wallpaper, animation, windows and default-app choices go back to their defaults. A backup of both files is kept.",
+            "Taskbar, launcher (including pinned apps), appearance, wallpaper, animation, windows and default-app choices go back to their defaults. A backup of both files is kept.",
             "Reset everything",
             true,
             move || {
@@ -295,7 +257,50 @@ pub fn build(app: &App) -> gtk::Widget {
         );
     });
     conf.add(&rr.root);
-    page.add(&conf.frame);
+    // Advanced (collapsed) ----------------------------------------------------
+    let adv = widgets::Advanced::new(app, Page::About);
+    adv.add(&display.frame);
+    adv.add(&lic.frame);
+    adv.add(&conf.frame);
+    // Branding override -----------------------------------------------------------
+    let brd = Card::new(
+        "Branding",
+        Some("Use your distribution’s name and logo, or choose your own."),
+    );
+    let (r, _) = widgets::entry(
+        app,
+        "branding.logo",
+        &cfg.branding.logo,
+        "auto",
+        Some("auto, taoci, glaze, or the path of an image file."),
+        |t| {
+            let t = t.trim();
+            let ok = t.is_empty()
+                || ["auto", "taoci", "glaze"].contains(&t.to_ascii_lowercase().as_str())
+                || std::path::Path::new(t).is_file();
+            if ok {
+                Ok(())
+            } else {
+                Err("Use auto, taoci, glaze or the path of an existing image.".into())
+            }
+        },
+        |a, t| set_branding(a, "branding.logo", t, "Logo"),
+    );
+    app.register("branding.logo", &r.root, &r.root);
+    brd.add(&r.root);
+    let (r, _) = widgets::entry(
+        app,
+        "branding.name",
+        &cfg.branding.name,
+        "auto",
+        Some("auto uses the name from os-release."),
+        |_| Ok(()),
+        |a, t| set_branding(a, "branding.name", t, "System name"),
+    );
+    app.register("branding.name", &r.root, &r.root);
+    brd.add(&r.root);
+    adv.add(&brd.frame);
+    page.add(&adv.root);
     let _ = STATIC.len();
     page.finish()
 }

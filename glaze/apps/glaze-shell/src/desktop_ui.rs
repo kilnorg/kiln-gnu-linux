@@ -119,51 +119,162 @@ pub fn set_wallpaper_dim(dim: f64) {
         let css = if dim <= 0.0 {
             String::new()
         } else {
-            format!(".glaze-wallpaper-pic {{ filter: brightness({:.3}); }}", 1.0 - dim)
+            format!(
+                ".glaze-wallpaper-pic {{ filter: brightness({:.3}); }}",
+                1.0 - dim
+            )
         };
         p.load_from_string(&css);
     });
+}
+
+thread_local! {
+    /// Decoded wallpapers at screen size, newest last (light + dark of the
+    /// current set fit, so a scheme switch never waits on a decode).
+    static WALL_CACHE: RefCell<Vec<(std::path::PathBuf, (i32, i32), gdk::Texture)>> =
+        const { RefCell::new(Vec::new()) };
+}
+const WALL_CACHE_MAX: usize = 3;
+
+fn cached_wall(path: &std::path::Path, size: (i32, i32)) -> Option<gdk::Texture> {
+    WALL_CACHE.with(|c| {
+        c.borrow()
+            .iter()
+            .find(|(p, s, _)| p == path && *s == size)
+            .map(|(_, _, t)| t.clone())
+    })
+}
+
+fn cache_wall(path: std::path::PathBuf, size: (i32, i32), tex: gdk::Texture) {
+    WALL_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        c.retain(|(p, s, _)| !(*p == path && *s == size));
+        c.push((path, size, tex));
+        let extra = c.len().saturating_sub(WALL_CACHE_MAX);
+        c.drain(..extra);
+    });
+}
+
+/// Device-pixel size the wallpaper is drawn at (0 until mapped).
+fn wall_size(stack: &gtk4::Stack) -> (i32, i32) {
+    let f = stack.scale_factor().max(1);
+    if stack.width() > 0 && stack.height() > 0 {
+        return (stack.width() * f, stack.height() * f);
+    }
+    // Not allocated yet (first wallpaper at startup): the first monitor.
+    gdk::Display::default()
+        .and_then(|d| d.monitors().item(0))
+        .and_then(|m| m.downcast::<gdk::Monitor>().ok())
+        .map(|m| {
+            let g = m.geometry();
+            let f = m.scale_factor().max(1);
+            (g.width() * f, g.height() * f)
+        })
+        .unwrap_or((0, 0))
+}
+
+/// Decode `path` cropped and scaled to cover `size` exactly, so the GPU
+/// draws it 1:1 (an SVG renders straight at that size). Runs off the main
+/// loop. A zero size decodes at the file's own size.
+fn decode_wall(path: &std::path::Path, size: (i32, i32)) -> Result<gdk::Texture, String> {
+    let (w, h) = size;
+    let info = gtk4::gdk_pixbuf::Pixbuf::file_info(path);
+    let Some((_, iw, ih)) = info.filter(|_| w > 0 && h > 0) else {
+        return gdk::Texture::from_filename(path).map_err(|e| e.to_string());
+    };
+    if iw <= 0 || ih <= 0 {
+        return gdk::Texture::from_filename(path).map_err(|e| e.to_string());
+    }
+    let s = (f64::from(w) / f64::from(iw)).max(f64::from(h) / f64::from(ih));
+    let (sw, sh) = (
+        ((f64::from(iw) * s).ceil() as i32).max(w),
+        ((f64::from(ih) * s).ceil() as i32).max(h),
+    );
+    let full = gtk4::gdk_pixbuf::Pixbuf::from_file_at_scale(path, sw, sh, false)
+        .map_err(|e| e.to_string())?;
+    let (fw, fh) = (full.width(), full.height());
+    let (cw, ch) = (w.min(fw), h.min(fh));
+    let crop = full.new_subpixbuf((fw - cw) / 2, (fh - ch) / 2, cw, ch);
+    // Own copy: a sub-pixbuf's rows keep the full image's stride.
+    let crop = crop.copy().unwrap_or(crop);
+    let format = if crop.has_alpha() {
+        gdk::MemoryFormat::R8g8b8a8
+    } else {
+        gdk::MemoryFormat::R8g8b8
+    };
+    Ok(gdk::MemoryTexture::new(
+        crop.width(),
+        crop.height(),
+        format,
+        &crop.read_pixel_bytes(),
+        crop.rowstride() as usize,
+    )
+    .upcast())
+}
+
+/// Decode `path` in the background and run `done` on the main loop.
+fn decode_async(
+    path: std::path::PathBuf,
+    size: (i32, i32),
+    done: impl FnOnce(Result<gdk::Texture, String>) + 'static,
+) {
+    if let Some(t) = cached_wall(&path, size) {
+        done(Ok(t));
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let p = path.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(decode_wall(&p, size));
+    });
+    let mut done = Some(done);
+    glib::timeout_add_local(std::time::Duration::from_millis(15), move || {
+        match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            r => {
+                let r = r.unwrap_or_else(|_| Err("decoder thread died".into()));
+                if let Ok(t) = &r {
+                    cache_wall(path.clone(), size, t.clone());
+                }
+                if let Some(f) = done.take() {
+                    f(r);
+                }
+                glib::ControlFlow::Break
+            }
+        }
+    });
+}
+
+/// Decode `path` ahead of time (e.g. the other scheme's variant) so a later
+/// [`set_wallpaper`] with it starts fading at once.
+pub fn preload_wallpaper(stack: &gtk4::Stack, path: &std::path::Path) {
+    let size = wall_size(stack);
+    if size.0 > 0 && size.1 > 0 {
+        decode_async(path.to_path_buf(), size, |_| {});
+    }
+}
+
+fn wall_picture(tex: &gdk::Texture) -> gtk4::Widget {
+    let picture = gtk4::Picture::for_paintable(tex);
+    picture.set_content_fit(gtk4::ContentFit::Cover);
+    picture.set_can_shrink(true);
+    picture.add_css_class("glaze-wallpaper-pic");
+    picture.upcast()
 }
 
 /// Show `path` (or the theme canvas colour) in the wallpaper stack,
 /// cross-fading from the current picture over `fade_ms` (0 = instant).
 pub fn set_wallpaper(stack: &gtk4::Stack, path: Option<&std::path::Path>, fade_ms: u32) {
     let next: gtk4::Widget = match path {
-        Some(path) if fade_ms > 0 || stack.visible_child().is_some() => {
-            // Decode off the main loop (an SVG wallpaper takes ~1-2 s on
+        Some(path) => {
+            // Decode off the main loop at screen size (an SVG takes ~1-2 s on
             // llvmpipe), then cross-fade once it is ready.
             let st = stack.clone();
-            let path = path.to_path_buf();
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = tx.send(gdk::Texture::from_filename(&path).map_err(|e| e.to_string()));
-            });
-            glib::timeout_add_local(std::time::Duration::from_millis(30), move || {
-                match rx.try_recv() {
-                    Ok(Ok(tex)) => {
-                        let picture = gtk4::Picture::for_paintable(&tex);
-                        picture.set_content_fit(gtk4::ContentFit::Cover);
-                        picture.set_can_shrink(true);
-                        picture.add_css_class("glaze-wallpaper-pic");
-                        show_wall(&st, picture.upcast(), fade_ms);
-                        glib::ControlFlow::Break
-                    }
-                    Ok(Err(e)) => {
-                        eprintln!("[glaze-shell] wallpaper: {e}");
-                        glib::ControlFlow::Break
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                    Err(_) => glib::ControlFlow::Break,
-                }
+            decode_async(path.to_path_buf(), wall_size(stack), move |r| match r {
+                Ok(tex) => show_wall(&st, wall_picture(&tex), fade_ms),
+                Err(e) => eprintln!("[glaze-shell] wallpaper: {e}"),
             });
             return;
-        }
-        Some(path) => {
-            let picture = gtk4::Picture::for_filename(path);
-            picture.set_content_fit(gtk4::ContentFit::Cover);
-            picture.set_can_shrink(true);
-            picture.add_css_class("glaze-wallpaper-pic");
-            picture.upcast()
         }
         None => {
             let blank = gtk4::Box::new(gtk4::Orientation::Vertical, 0);

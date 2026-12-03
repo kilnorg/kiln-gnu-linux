@@ -12,7 +12,7 @@ use smithay::backend::input::{
     KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
 };
 use smithay::desktop::{layer_map_for_output, WindowSurfaceType};
-use smithay::input::keyboard::{keysyms, FilterResult, Keysym};
+use smithay::input::keyboard::{keysyms, FilterResult, Keycode, Keysym, KeysymHandle};
 use smithay::input::pointer::{
     AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, Focus, GestureHoldBeginEvent,
     GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent,
@@ -79,6 +79,34 @@ pub fn key_of(sym: Keysym) -> Option<Key> {
             }
         }
     })
+}
+
+fn shortcut_keys(handle: &KeysymHandle<'_>, mods: Mods) -> impl Iterator<Item = Key> {
+    let raw = handle.raw_syms();
+    let is_latin_letter = |sym: Keysym| sym.key_char().is_some_and(|c| c.is_ascii_alphabetic());
+    let fallback = ((mods.super_ || (mods.ctrl && mods.alt))
+        && !raw.iter().copied().any(is_latin_letter))
+    .then(|| {
+        let key = handle
+            .raw_latin_sym_or_raw_current_sym()
+            .filter(|&sym| is_latin_letter(sym))
+            .and_then(key_of)
+            .or_else(|| {
+                glaze_common::keyboard::shortcut_letter(handle.raw_code().raw()).map(Key::Char)
+            })?;
+        let xkb = handle.xkb().lock().ok()?;
+        let layout = xkb.active_layout();
+        // A letter already available in this group keeps its own position, as
+        // on Dvorak, where a US letter position can produce punctuation.
+        let has_letter = (8..=255).any(|code| {
+            xkb.raw_syms_for_key_in_layout(Keycode::new(code), layout)
+                .iter()
+                .any(|sym| key_of(*sym).is_some_and(|mapped| mapped == key))
+        });
+        (!has_letter).then_some(key)
+    })
+    .flatten();
+    raw.into_iter().filter_map(key_of).chain(fallback)
 }
 
 /// Compositor bindings that mirror the Sway session's keys (sway.conf and
@@ -149,17 +177,29 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
         }
         InputEvent::PointerMotion { event } => {
             let mut pos = state.pointer_location + event.delta();
-            if let Some(geo) = state
-                .output
-                .as_ref()
-                .and_then(|o| state.space.output_geometry(o))
+            let geos: Vec<_> = state
+                .outputs
+                .iter()
+                .filter_map(|o| state.space.output_geometry(o))
+                .filter(|g| g.size.w > 0 && g.size.h > 0)
+                .collect();
+            if let Some(clamped) = geos
+                .iter()
+                .map(|geo| {
+                    let cx = pos
+                        .x
+                        .clamp(geo.loc.x as f64, (geo.loc.x + geo.size.w - 1) as f64);
+                    let cy = pos
+                        .y
+                        .clamp(geo.loc.y as f64, (geo.loc.y + geo.size.h - 1) as f64);
+                    let dx = pos.x - cx;
+                    let dy = pos.y - cy;
+                    (dx * dx + dy * dy, Point::from((cx, cy)))
+                })
+                .min_by(|(d1, _), (d2, _)| d1.total_cmp(d2))
+                .map(|(_, p)| p)
             {
-                pos.x = pos
-                    .x
-                    .clamp(geo.loc.x as f64, (geo.loc.x + geo.size.w - 1) as f64);
-                pos.y = pos
-                    .y
-                    .clamp(geo.loc.y as f64, (geo.loc.y + geo.size.h - 1) as f64);
+                pos = clamped;
             }
             on_motion(state, pos, event.time_msec());
         }
@@ -212,11 +252,8 @@ fn on_key<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
                 // A dead locker can be replaced with Super+L.
                 let locker_alive = state.lock_surfaces.iter().any(|(_, s)| s.alive());
                 if !locker_alive
-                    && m.super_
-                    && handle
-                        .raw_syms()
-                        .iter()
-                        .any(|s| key_of(*s) == Some(Key::Char('l')))
+                    && shortcut_keys(&handle, m)
+                        .any(|key| comp_binding(m, &key) == Some(CompAction::Lock))
                 {
                     state.suppressed_keys.push(keycode);
                     return FilterResult::Intercept(KeyAction::Comp(CompAction::Lock));
@@ -243,16 +280,14 @@ fn on_key<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
                     (sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32,
                 ));
             }
-            for sym in handle.raw_syms() {
-                if let Some(key) = key_of(sym) {
-                    if let Some(action) = comp_binding(m, &key) {
-                        state.suppressed_keys.push(keycode);
-                        return FilterResult::Intercept(KeyAction::Comp(action));
-                    }
-                    if let Some(action) = state.wm.action_for(m, &key) {
-                        state.suppressed_keys.push(keycode);
-                        return FilterResult::Intercept(KeyAction::Wm(action));
-                    }
+            for key in shortcut_keys(&handle, m) {
+                if let Some(action) = comp_binding(m, &key) {
+                    state.suppressed_keys.push(keycode);
+                    return FilterResult::Intercept(KeyAction::Comp(action));
+                }
+                if let Some(action) = state.wm.action_for(m, &key) {
+                    state.suppressed_keys.push(keycode);
+                    return FilterResult::Intercept(KeyAction::Wm(action));
                 }
             }
             FilterResult::Forward
@@ -339,23 +374,26 @@ pub fn under(state: &State, pos: Point<f64, Logical>) -> Option<Under> {
         }
         return None;
     }
-    let output = state.output.as_ref()?;
-    let output_geo = state.space.output_geometry(output)?;
-    let map = layer_map_for_output(output);
     let layer_hit = |layers: &[Layer]| -> Option<Under> {
-        for layer in layers {
-            // A popover stays interactive above the transparent dismiss layer.
-            for kind in [
-                WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE,
-                WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE,
-            ] {
-                for l in map.layers_on(*layer).rev() {
-                    let Some(geo) = map.layer_geometry(l) else {
-                        continue;
-                    };
-                    let origin = (geo.loc + output_geo.loc).to_f64();
-                    if let Some((surface, loc)) = l.surface_under(pos - origin, kind) {
-                        return Some(Under::Surface(surface, loc.to_f64() + origin));
+        for output in &state.outputs {
+            let Some(output_geo) = state.space.output_geometry(output) else {
+                continue;
+            };
+            let map = layer_map_for_output(output);
+            for layer in layers {
+                // A popover stays interactive above the transparent dismiss layer.
+                for kind in [
+                    WindowSurfaceType::POPUP | WindowSurfaceType::SUBSURFACE,
+                    WindowSurfaceType::TOPLEVEL | WindowSurfaceType::SUBSURFACE,
+                ] {
+                    for l in map.layers_on(*layer).rev() {
+                        let Some(geo) = map.layer_geometry(l) else {
+                            continue;
+                        };
+                        let origin = (geo.loc + output_geo.loc).to_f64();
+                        if let Some((surface, loc)) = l.surface_under(pos - origin, kind) {
+                            return Some(Under::Surface(surface, loc.to_f64() + origin));
+                        }
                     }
                 }
             }
@@ -394,7 +432,7 @@ pub fn under(state: &State, pos: Point<f64, Logical>) -> Option<Under> {
         {
             return Some(Under::Surface(surface, (sloc + loc).to_f64()));
         }
-        if entry.ssd {
+        if entry.insets(&state.wm) != crate::frame::Insets::NONE {
             let resizable = !state
                 .wm
                 .get(id)
@@ -652,6 +690,10 @@ fn on_button<B: InputBackend>(state: &mut State, event: B::PointerButtonEvent) {
         }
     }
 
+    // Only a drag that starts while its button is still down may re-key a
+    // popup grab (`rekey_popup_grab`); a late StartDrag after the release
+    // would otherwise begin a drag with no button held.
+    state.last_press = (button_state == ButtonState::Pressed).then_some(serial);
     pointer.button(
         state,
         &ButtonEvent {
@@ -662,6 +704,7 @@ fn on_button<B: InputBackend>(state: &mut State, event: B::PointerButtonEvent) {
         },
     );
     pointer.frame(state);
+    state.restore_popup_grab();
 }
 
 fn on_axis<B: InputBackend>(state: &mut State, event: B::PointerAxisEvent) {
@@ -709,14 +752,11 @@ fn root_surface(surface: &WlSurface) -> WlSurface {
 }
 
 fn focus_layer_if_interactive(state: &mut State, surface: &WlSurface, serial: Serial) {
-    let Some(output) = state.output.clone() else {
-        return;
-    };
-    let interactive = {
-        let map = layer_map_for_output(&output);
+    let interactive = state.outputs.iter().any(|output| {
+        let map = layer_map_for_output(output);
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
             .is_some_and(|l| l.cached_state().keyboard_interactivity != KeyboardInteractivity::None)
-    };
+    });
     if interactive {
         let keyboard = state.seat.get_keyboard().expect("keyboard");
         keyboard.set_focus(state, Some(surface.clone()), serial);
@@ -962,6 +1002,7 @@ impl PointerGrab<State> for MoveGrab {
             self.start.w,
             self.start.h,
         );
+        let rect = data.wm.clamp_move(rect);
         data.wm.set_stacking_geometry(&self.id, rect);
         data.apply_layout(false);
         update_snap_preview(data, &self.id, rect);
@@ -989,7 +1030,11 @@ impl PointerGrab<State> for MoveGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut State) {}
+    fn unset(&mut self, data: &mut State) {
+        data.snap_preview = None;
+        data.frame_cursor = None;
+        data.needs_redraw = true;
+    }
 
     passthrough_gestures!();
 }
@@ -1046,7 +1091,235 @@ impl PointerGrab<State> for ResizeGrab {
         }
     }
 
-    fn unset(&mut self, _data: &mut State) {}
+    fn unset(&mut self, data: &mut State) {
+        data.resizing = None;
+        data.frame_cursor = None;
+        data.needs_redraw = true;
+    }
 
     passthrough_gestures!();
+}
+
+// ---- synthetic input (control socket `test-input`) -------------------------
+
+/// Backend for events injected over the control socket, for automated UI
+/// tests. Only button, key and axis events are ever built.
+#[derive(Debug)]
+pub struct TestBackend;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TestDevice;
+
+impl smithay::backend::input::Device for TestDevice {
+    fn id(&self) -> String {
+        "glaze-test".into()
+    }
+    fn name(&self) -> String {
+        "Glaze test input".into()
+    }
+    fn has_capability(&self, c: smithay::backend::input::DeviceCapability) -> bool {
+        use smithay::backend::input::DeviceCapability as C;
+        matches!(c, C::Keyboard | C::Pointer)
+    }
+    fn usb_id(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn syspath(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+}
+
+pub struct TestButton {
+    time: u64,
+    code: u32,
+    pressed: bool,
+}
+pub struct TestKey {
+    time: u64,
+    code: u32,
+    pressed: bool,
+}
+pub struct TestAxis {
+    time: u64,
+    dy: f64,
+}
+
+macro_rules! test_event {
+    ($t:ty) => {
+        impl smithay::backend::input::Event<TestBackend> for $t {
+            fn time(&self) -> u64 {
+                self.time
+            }
+            fn device(&self) -> TestDevice {
+                TestDevice
+            }
+        }
+    };
+}
+test_event!(TestButton);
+test_event!(TestKey);
+test_event!(TestAxis);
+
+impl smithay::backend::input::PointerButtonEvent<TestBackend> for TestButton {
+    fn button_code(&self) -> u32 {
+        self.code
+    }
+    fn state(&self) -> smithay::backend::input::ButtonState {
+        if self.pressed {
+            smithay::backend::input::ButtonState::Pressed
+        } else {
+            smithay::backend::input::ButtonState::Released
+        }
+    }
+}
+
+impl smithay::backend::input::KeyboardKeyEvent<TestBackend> for TestKey {
+    fn key_code(&self) -> smithay::backend::input::Keycode {
+        (self.code + 8).into()
+    }
+    fn state(&self) -> KeyState {
+        if self.pressed {
+            KeyState::Pressed
+        } else {
+            KeyState::Released
+        }
+    }
+    fn count(&self) -> u32 {
+        u32::from(self.pressed)
+    }
+}
+
+impl smithay::backend::input::PointerAxisEvent<TestBackend> for TestAxis {
+    fn amount(&self, axis: smithay::backend::input::Axis) -> Option<f64> {
+        (axis == smithay::backend::input::Axis::Vertical).then_some(self.dy * 15.0)
+    }
+    fn amount_v120(&self, axis: smithay::backend::input::Axis) -> Option<f64> {
+        (axis == smithay::backend::input::Axis::Vertical).then_some(self.dy * 120.0)
+    }
+    fn source(&self) -> smithay::backend::input::AxisSource {
+        smithay::backend::input::AxisSource::Wheel
+    }
+    fn relative_direction(
+        &self,
+        _axis: smithay::backend::input::Axis,
+    ) -> smithay::backend::input::AxisRelativeDirection {
+        smithay::backend::input::AxisRelativeDirection::Identical
+    }
+}
+
+impl InputBackend for TestBackend {
+    type Device = TestDevice;
+    type KeyboardKeyEvent = TestKey;
+    type PointerAxisEvent = TestAxis;
+    type PointerButtonEvent = TestButton;
+    type PointerMotionEvent = smithay::backend::input::UnusedEvent;
+    type PointerMotionAbsoluteEvent = smithay::backend::input::UnusedEvent;
+    type GestureSwipeBeginEvent = smithay::backend::input::UnusedEvent;
+    type GestureSwipeUpdateEvent = smithay::backend::input::UnusedEvent;
+    type GestureSwipeEndEvent = smithay::backend::input::UnusedEvent;
+    type GesturePinchBeginEvent = smithay::backend::input::UnusedEvent;
+    type GesturePinchUpdateEvent = smithay::backend::input::UnusedEvent;
+    type GesturePinchEndEvent = smithay::backend::input::UnusedEvent;
+    type GestureHoldBeginEvent = smithay::backend::input::UnusedEvent;
+    type GestureHoldEndEvent = smithay::backend::input::UnusedEvent;
+    type TouchDownEvent = smithay::backend::input::UnusedEvent;
+    type TouchUpEvent = smithay::backend::input::UnusedEvent;
+    type TouchMotionEvent = smithay::backend::input::UnusedEvent;
+    type TouchCancelEvent = smithay::backend::input::UnusedEvent;
+    type TouchFrameEvent = smithay::backend::input::UnusedEvent;
+    type TabletToolAxisEvent = smithay::backend::input::UnusedEvent;
+    type TabletToolProximityEvent = smithay::backend::input::UnusedEvent;
+    type TabletToolTipEvent = smithay::backend::input::UnusedEvent;
+    type TabletToolButtonEvent = smithay::backend::input::UnusedEvent;
+    type SwitchToggleEvent = smithay::backend::input::UnusedEvent;
+    type SpecialEvent = ();
+}
+
+/// Feed one synthetic event (control socket `test-input`). Off unless
+/// `<config>/glaze/test-input` exists; never while locked.
+pub fn inject(
+    state: &mut State,
+    ev: &crate::control::TestInput,
+) -> Result<serde_json::Value, String> {
+    if !glaze_common::paths::glaze_config_dir()
+        .join("test-input")
+        .is_file()
+    {
+        return Err("test input is off (no test-input file in the config dir)".into());
+    }
+    if state.locked {
+        return Err("session locked".into());
+    }
+    // Same clock as libinput's event times.
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: valid out-pointer to a timespec.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    let time = ts.tv_sec as u64 * 1_000_000 + ts.tv_nsec as u64 / 1000;
+    match ev.action.as_str() {
+        "probe" => return Ok(probe(state, (ev.x, ev.y).into())),
+        "motion" => on_motion(state, (ev.x, ev.y).into(), (time / 1000) as u32),
+        "button" => on_button::<TestBackend>(
+            state,
+            TestButton {
+                time,
+                code: ev.code.unwrap_or(0x110),
+                pressed: ev.pressed,
+            },
+        ),
+        "key" => on_key::<TestBackend>(
+            state,
+            TestKey {
+                time,
+                code: ev.code.ok_or("key needs code")?,
+                pressed: ev.pressed,
+            },
+        ),
+        "scroll" => on_axis::<TestBackend>(state, TestAxis { time, dy: ev.dy }),
+        a => return Err(format!("unknown action {a}")),
+    }
+    state.needs_redraw = true;
+    Ok(serde_json::Value::Null)
+}
+
+/// Describe what receives the pointer at `pos` (layer namespace, window
+/// app id, or frame part) and the current pointer focus.
+fn probe(state: &State, pos: Point<f64, Logical>) -> serde_json::Value {
+    let describe = |s: &WlSurface| -> String {
+        let root = root_surface(s);
+        if let Some(o) = state.output.as_ref() {
+            let map = layer_map_for_output(o);
+            let ns = map
+                .layers()
+                .find(|l| *l.wl_surface() == root)
+                .map(|l| l.namespace().to_owned());
+            if let Some(ns) = ns {
+                return format!("layer:{ns}");
+            }
+        }
+        for e in &state.windows {
+            let ws = smithay::wayland::seat::WaylandFocus::wl_surface(&e.window);
+            if ws.is_some_and(|w| *w == root) {
+                return format!("window:{}", e.id.as_deref().unwrap_or("?"));
+            }
+        }
+        format!(
+            "surface:{}",
+            smithay::reexports::wayland_server::Resource::id(&root)
+        )
+    };
+    let under = match under(state, pos) {
+        Some(Under::Surface(s, _)) => describe(&s),
+        Some(Under::Frame(id, part)) => format!("frame:{id}:{part:?}"),
+        None => "none".into(),
+    };
+    let focus = state
+        .seat
+        .get_pointer()
+        .and_then(|p| p.current_focus())
+        .map(|s| describe(&s))
+        .unwrap_or_else(|| "none".into());
+    serde_json::json!({"under": under, "pointer_focus": focus})
 }

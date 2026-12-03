@@ -101,7 +101,7 @@ fn print_help() {
          Usage: glaze-shell [OPTIONS]\n\n\
          Options:\n  \
          --windowed      Force a normal decorated window (skip gtk4-layer-shell)\n  \
-         --toggle-start  Toggle the Start menu of the running shell and exit\n  \
+         --toggle-start  Toggle the launcher of the running shell and exit\n  \
          --minimise [ID] Minimise window ID (default: the focused one) through\n                  \
          the running shell, animated, and exit\n  \
          -h, --help      Print this help and exit\n  \
@@ -119,6 +119,15 @@ pub const LOCK_SH: &str = "if [ -n \"$GLAZE_COMPOSITOR_SOCKET\" ] && [ -S \"$GLA
 /// Log out: ask glaze-compositor to exit over its control socket when it runs
 /// the session, else `swaymsg exit` (Sway session).
 pub const LOGOUT_SH: &str = "if [ -n \"$GLAZE_COMPOSITOR_SOCKET\" ] && [ -S \"$GLAZE_COMPOSITOR_SOCKET\" ]; then python3 -c 'import os,socket; s=socket.socket(socket.AF_UNIX); s.connect(os.environ[\"GLAZE_COMPOSITOR_SOCKET\"]); s.sendall(b\"{\\\"kind\\\":\\\"exit\\\"}\\n\"); s.recv(64)'; else swaymsg exit; fi";
+
+/// Machine power through systemd when it is PID 1, else logind's `loginctl`
+/// (elogind on OpenRC systems such as KediLinux, which have no `systemctl`).
+pub const SUSPEND_SH: &str =
+    "if command -v systemctl >/dev/null 2>&1; then systemctl suspend; else loginctl suspend; fi";
+pub const REBOOT_SH: &str =
+    "if command -v systemctl >/dev/null 2>&1; then systemctl reboot; else loginctl reboot; fi";
+pub const POWEROFF_SH: &str =
+    "if command -v systemctl >/dev/null 2>&1; then systemctl poweroff; else loginctl poweroff; fi";
 
 fn main() -> ExitCode {
     let started = std::time::Instant::now();

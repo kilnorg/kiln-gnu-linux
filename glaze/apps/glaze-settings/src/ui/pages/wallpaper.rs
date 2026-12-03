@@ -1,6 +1,6 @@
 //! Wallpaper: the bundled sets from `assets/wallpapers/manifest.toml` as a
 //! thumbnail grid (light or dark preview), a plain-paper option, a custom
-//! image, fit mode, variant and per-monitor choices.
+//! image and basic desktop options.
 
 use std::path::PathBuf;
 
@@ -16,10 +16,10 @@ use crate::store::{Change, Doc};
 use crate::ui::widgets::{self, Card, PageBuilder};
 use crate::ui::{App, IconTone};
 
-const THUMB_W: i32 = 200;
-const THUMB_H: i32 = 113;
+pub(super) const THUMB_W: i32 = 200;
+pub(super) const THUMB_H: i32 = 113;
 
-fn load_thumb(app: &App, path: PathBuf, pic: &gtk::Picture) {
+pub(super) fn load_thumb(app: &App, path: PathBuf, pic: &gtk::Picture) {
     let key = path.display().to_string();
     if let Some(t) = app.thumbs.borrow().get(&key) {
         pic.set_paintable(Some(t));
@@ -64,9 +64,14 @@ pub fn build(app: &App) -> gtk::Widget {
     let scheme = app.tokens().scheme;
     let preview_scheme = std::rc::Rc::new(std::cell::Cell::new(scheme));
 
-    let card = Card::new("Picture", Some("Original cut-paper artwork. Each set has light and dark versions; the one matching your colour scheme is used."));
+    let card = Card::new("Picture", Some("Wallpapers follow your colour scheme."));
     let Some((dir, man)) = manifest() else {
-        card.add(&widgets::empty_state(app, "wallpaper", "No wallpapers installed", "assets/wallpapers/manifest.toml was not found in ~/.local/share/glaze/wallpapers or /usr/share/glaze/wallpapers."));
+        card.add(&widgets::empty_state(
+            app,
+            "wallpaper",
+            "No wallpapers installed",
+            "",
+        ));
         app.register("desktop.wallpaper_set", &card.frame, &card.frame);
         page.add(&card.frame);
         return page.finish();
@@ -284,51 +289,6 @@ pub fn build(app: &App) -> gtk::Widget {
     // Options ---------------------------------------------------------------
     let opts = Card::new("Options", None);
     {
-        let variant = app
-            .extra("wallpaper.variant")
-            .and_then(|v| v.as_str().map(str::to_string))
-            .unwrap_or_else(|| "follow".into());
-        let vals = ["follow", "light", "dark"];
-        let sel = vals.iter().position(|v| *v == variant).unwrap_or(0);
-        let r = widgets::choice(
-            app,
-            "wallpaper.variant",
-            &["Follow scheme", "Always light", "Always dark"],
-            sel,
-            None,
-            move |a, i| {
-                if i == 0 {
-                    a.remove(
-                        Doc::Extra,
-                        "wallpaper.variant",
-                        "Wallpaper variant: follow scheme",
-                    )
-                } else {
-                    a.set(
-                        Doc::Extra,
-                        "wallpaper.variant",
-                        vals[i].into(),
-                        "Wallpaper variant",
-                    )
-                }
-            },
-        );
-        opts.add(&r.root);
-        let fit = app
-            .extra("wallpaper.fit")
-            .and_then(|v| v.as_str().map(str::to_string))
-            .unwrap_or_else(|| "fill".into());
-        let fits = ["fill", "fit", "center", "tile", "stretch"];
-        let sel = fits.iter().position(|v| *v == fit).unwrap_or(0);
-        let r = widgets::choice(
-            app,
-            "wallpaper.fit",
-            &["Fill", "Fit", "Centre", "Tile", "Stretch"],
-            sel,
-            Some("The shell fills the screen today."),
-            move |a, i| a.set(Doc::Extra, "wallpaper.fit", fits[i].into(), "Wallpaper fit"),
-        );
-        opts.add(&r.root);
         let (r, _) = widgets::slider(
             app,
             "desktop.wallpaper_dim",
@@ -336,7 +296,7 @@ pub fn build(app: &App) -> gtk::Widget {
             0.9,
             0.05,
             cfg.desktop.wallpaper_dim,
-            Some("Darkens the picture toward black; handy with AMOLED black."),
+            None,
             |v| format!("{:.0} %", v * 100.0),
             |a, v| {
                 a.set(
@@ -362,53 +322,6 @@ pub fn build(app: &App) -> gtk::Widget {
     }
     page.add(&opts.frame);
 
-    // Monitors --------------------------------------------------------------------
-    let mon = Card::new("Monitors", Some("Pick a different set per output."));
-    let outs = super::taskbar::monitor_names(app);
-    let mut labels = vec!["Same as above".to_string()];
-    labels.extend(man.sets.iter().map(|s| s.title.clone()));
-    let ids: Vec<String> = man.sets.iter().map(|s| s.id.clone()).collect();
-    for (i, o) in outs.iter().enumerate() {
-        let path = format!("wallpaper.monitors.{o}");
-        let cur = app
-            .extra(&path)
-            .and_then(|v| v.as_str().map(str::to_string));
-        let sel = cur
-            .and_then(|c| ids.iter().position(|x| *x == c))
-            .map(|x| x + 1)
-            .unwrap_or(0);
-        let ids2 = ids.clone();
-        let o2 = o.clone();
-        let (r, dd) = widgets::dropdown(
-            app,
-            "wallpaper.monitors",
-            &labels,
-            sel,
-            Some(&format!("Output {o}")),
-            false,
-            move |a, i| {
-                let p = format!("wallpaper.monitors.{o2}");
-                if i == 0 {
-                    a.remove(Doc::Extra, &p, &format!("Wallpaper on {o2}: same"))
-                } else {
-                    a.set(
-                        Doc::Extra,
-                        &p,
-                        ids2[i - 1].clone().into(),
-                        &format!("Wallpaper on {o2}"),
-                    )
-                }
-            },
-        );
-        if i == 0 {
-            app.register("wallpaper.monitors", &r.root, &dd);
-        }
-        mon.add(&r.root);
-    }
-    if outs.is_empty() {
-        app.register("wallpaper.monitors", &mon.frame, &mon.frame);
-    }
-    page.add(&mon.frame);
     page.finish()
 }
 

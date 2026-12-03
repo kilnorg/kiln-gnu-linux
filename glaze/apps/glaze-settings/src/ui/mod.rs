@@ -17,7 +17,7 @@ use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib};
 
 use glaze_common::config::{GlazeConfig, MotionStyle};
-use glaze_design::{ColorScheme, ThemeTokens};
+use glaze_design::{ColorScheme, Palette, ThemeTokens};
 
 use crate::catalog::{self, Category, Page};
 use crate::cli::Options;
@@ -57,6 +57,7 @@ pub struct AppInner {
     banner_label: gtk::Label,
     rows: RefCell<HashMap<&'static str, Registered>>,
     scrollers: RefCell<HashMap<Page, gtk::ScrolledWindow>>,
+    advanced: RefCell<HashMap<Page, gtk::Expander>>,
     /// Suppresses control handlers while pages are (re)built or synced.
     pub building: Cell<bool>,
     current: Cell<Page>,
@@ -70,6 +71,7 @@ pub struct AppInner {
     icons: RefCell<Vec<ThemedIcon>>,
     /// Redraw hooks for previews that paint with the tokens.
     pub previews: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>>,
+    pub preview_from: Cell<Option<Palette>>,
     /// Callbacks run after any successful change (keep previews in sync).
     pub on_change: RefCell<Vec<ChangeHook>>,
     pub thumbs: RefCell<HashMap<String, gdk::Texture>>,
@@ -111,6 +113,34 @@ pub fn run(opts: Options) -> ExitCode {
     let app = gtk::Application::builder().application_id(APP_ID).build();
     let opts = Rc::new(opts);
     let holder: Rc<RefCell<Option<App>>> = Rc::new(RefCell::new(None));
+    // `--page` on a second launch (the taskbar's network, volume and battery
+    // buttons): GApplication drops the arguments of a remote instance, so
+    // the page travels as an action to the running window.
+    let show_page = gio::SimpleAction::new("show-page", Some(glib::VariantTy::STRING));
+    {
+        let holder = holder.clone();
+        show_page.connect_activate(move |_, v| {
+            let Some(p) = v.and_then(|v| v.str()).and_then(Page::from_slug) else {
+                return;
+            };
+            if let Some(a) = holder.borrow().as_ref() {
+                a.show_page(p);
+                a.window.unminimize();
+                a.window.present();
+                wincontrols::raise();
+            }
+        });
+    }
+    app.add_action(&show_page);
+    if let Some(p) = opts.page {
+        if app.register(None::<&gio::Cancellable>).is_ok() && app.is_remote() {
+            app.activate_action("show-page", Some(&p.slug().to_variant()));
+            if let Some(c) = app.dbus_connection() {
+                let _ = c.flush_sync(None::<&gio::Cancellable>);
+            }
+            return ExitCode::SUCCESS;
+        }
+    }
     app.connect_activate(move |gapp| {
         if let Some(a) = holder.borrow().as_ref() {
             // Second launch (single instance): raise and focus the window.
@@ -175,7 +205,6 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
         .default_width(1120)
         .default_height(740)
         .build();
-    window.set_size_request(900, 560);
     window.add_css_class("fs-window");
     window.set_icon_name(Some("preferences-system"));
 
@@ -189,35 +218,24 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
     // ---- header bar ------------------------------------------------------
     let header = gtk::HeaderBar::new();
     header.add_css_class("fs-headerbar");
-    let title_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let title = gtk::Label::new(Some("Settings"));
     title.add_css_class("fs-app-title");
-    let sub = gtk::Label::new(Some(&format!(
-        "Glaze · {}",
-        glaze_common::brand::Brand::detect(&store.config().branding).name
-    )));
-    sub.add_css_class("fs-app-sub");
-    title_box.append(&title);
-    title_box.append(&sub);
-    header.set_title_widget(Some(&title_box));
-    let undo_btn = widgets::header_button("undo", "Undo");
+    header.set_title_widget(Some(&title));
+    let undo_btn = widgets::action_button("Undo");
     undo_btn.set_sensitive(false);
     header.pack_start(&undo_btn);
-    let export_btn = widgets::header_button("export", "Export theme…");
-    let import_btn = widgets::header_button("import", "Import theme…");
-    let reset_btn = widgets::header_button("reset", "Reset section…");
+    let reset_btn = widgets::action_button("Reset section…");
     header.pack_end(&wincontrols::build(&window, &header));
-    header.pack_end(&export_btn);
-    header.pack_end(&import_btn);
     header.pack_end(&reset_btn);
     window.set_titlebar(Some(&header));
 
     // ---- sidebar -----------------------------------------------------------
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
     sidebar.add_css_class("fs-sidebar");
-    sidebar.set_size_request(250, -1);
+    sidebar.set_size_request(200, -1);
     let search = gtk::SearchEntry::new();
     search.add_css_class("fs-search");
+    search.set_max_width_chars(16);
     search.set_placeholder_text(Some("Search settings"));
     search.update_property(&[gtk::accessible::Property::Label("Search settings")]);
     sidebar.append(&search);
@@ -230,17 +248,10 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
     nav.update_property(&[gtk::accessible::Property::Label("Categories")]);
     nav_scroll.set_child(Some(&nav));
     sidebar.append(&nav_scroll);
-    let foot = gtk::Label::new(Some(&format!(
-        "Glaze {} · settings {}",
-        glaze_common::VERSION,
-        env!("CARGO_PKG_VERSION")
-    )));
-    foot.add_css_class("fs-sidebar-foot");
-    foot.set_halign(gtk::Align::Start);
-    sidebar.append(&foot);
 
     // ---- content -----------------------------------------------------------
     let stack = gtk::Stack::new();
+    stack.set_hhomogeneous(false);
     stack.set_hexpand(true);
     stack.set_vexpand(true);
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
@@ -321,6 +332,7 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
         banner_label,
         rows: RefCell::new(HashMap::new()),
         scrollers: RefCell::new(HashMap::new()),
+        advanced: RefCell::new(HashMap::new()),
         building: Cell::new(false),
         current: Cell::new(opts.page.unwrap_or(Page::Appearance)),
         undo_btn: undo_btn.clone(),
@@ -332,6 +344,7 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
         tokens: RefCell::new(tokens),
         icons: RefCell::new(Vec::new()),
         previews: RefCell::new(Vec::new()),
+        preview_from: Cell::new(None),
         on_change: RefCell::new(Vec::new()),
         thumbs: RefCell::new(HashMap::new()),
         page_built: RefCell::new(HashMap::new()),
@@ -367,16 +380,15 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
     {
         // Automatic scheme: repaint when 07:00 / 19:00 passes.
         let weak = Rc::downgrade(&app);
-        let last = Cell::new(effective_for_window(&app.cfg()).appearance.scheme);
         glib::timeout_add_seconds_local(60, move || {
             let Some(a) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
             let now = effective_for_window(&a.cfg()).appearance.scheme;
-            if now != last.get() {
-                last.set(now);
+            if now != a.tokens().scheme {
                 a.apply_style();
                 a.sync_system_scheme();
+                a.rebuild(None);
             }
             glib::ControlFlow::Continue
         });
@@ -387,7 +399,7 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
 
     // Sidebar rows, grouped like the Windows 2000 Control Panel.
     for cat in Category::ALL {
-        let heading = gtk::Label::new(Some(&cat.title().to_uppercase()));
+        let heading = gtk::Label::new(Some(cat.title()));
         heading.add_css_class("fs-sidebar-heading");
         heading.set_halign(gtk::Align::Start);
         // A plain, non-focusable row: GtkListBox headers did not paint their
@@ -414,7 +426,6 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
             b.append(&count);
             row.set_child(Some(&b));
             row.update_property(&[gtk::accessible::Property::Label(p.title())]);
-            row.set_tooltip_text(Some(p.blurb()));
             nav.append(&row);
             app.nav_rows.borrow_mut().push((p, row, count));
         }
@@ -455,7 +466,7 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
     }
     {
         let a = app.clone();
-        search.connect_search_changed(move |e| {
+        search.connect_changed(move |e| {
             if !a.building.get() {
                 a.run_search(&e.text());
             }
@@ -519,14 +530,6 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
     }
     {
         let a = app.clone();
-        import_btn.connect_clicked(move |_| pages::appearance::import_dialog(&a));
-    }
-    {
-        let a = app.clone();
-        export_btn.connect_clicked(move |_| pages::appearance::export_dialog(&a));
-    }
-    {
-        let a = app.clone();
         banner_reset.connect_clicked(move |_| {
             let a2 = a.clone();
             widgets::confirm(
@@ -555,14 +558,34 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
         let a = app.clone();
         let key = gtk::EventControllerKey::new();
         key.set_propagation_phase(gtk::PropagationPhase::Capture);
-        key.connect_key_pressed(move |_, k, _, state| {
+        key.connect_key_pressed(move |controller, k, keycode, state| {
             let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
             let alt = state.contains(gdk::ModifierType::ALT_MASK);
-            if ctrl && (k == gdk::Key::f || k == gdk::Key::F) {
+            let shortcut = k.to_unicode().and_then(|c| {
+                if c.is_ascii() {
+                    Some(c.to_ascii_lowercase())
+                } else {
+                    let letter = glaze_common::keyboard::shortcut_letter(keycode)?;
+                    let key = match letter {
+                        'f' => gdk::Key::f,
+                        'z' => gdk::Key::z,
+                        _ => return None,
+                    };
+                    let event = controller
+                        .current_event()?
+                        .downcast::<gdk::KeyEvent>()
+                        .ok()?;
+                    let in_layout = event.display()?.map_keyval(key).is_some_and(|keys| {
+                        keys.iter().any(|key| key.group() == event.layout() as i32)
+                    });
+                    (!in_layout).then_some(letter)
+                }
+            });
+            if ctrl && shortcut == Some('f') {
                 a.search.grab_focus();
                 return glib::Propagation::Stop;
             }
-            if ctrl && (k == gdk::Key::z || k == gdk::Key::Z) && a.store.borrow().can_undo() {
+            if ctrl && shortcut == Some('z') && a.store.borrow().can_undo() {
                 // Leave text undo to entries that have focus.
                 let in_entry = GtkWindowExt::focus(&a.window).is_some_and(|w| {
                     w.is::<gtk::Text>() || w.ancestor(gtk::Entry::static_type()).is_some()
@@ -573,6 +596,12 @@ fn build(gapp: &gtk::Application, opts: &Options) -> App {
                 }
             }
             if alt && (k == gdk::Key::Up || k == gdk::Key::Down) {
+                let in_order_list = GtkWindowExt::focus(&a.window)
+                    .and_then(|w| w.ancestor(gtk::ListBox::static_type()))
+                    .is_some_and(|list| list.has_css_class("fs-order-list"));
+                if in_order_list {
+                    return glib::Propagation::Proceed;
+                }
                 let idx = Page::ALL
                     .iter()
                     .position(|p| *p == a.current.get())
@@ -696,15 +725,6 @@ impl AppInner {
         });
     }
 
-    pub fn motion_ms(&self, base: u32) -> u32 {
-        let cfg = self.cfg();
-        if reduced_motion(&cfg) {
-            0
-        } else {
-            (base as f64 * duration_scale(&cfg)).round() as u32
-        }
-    }
-
     fn tone_hex(&self, tone: IconTone) -> String {
         let t = self.tokens.borrow();
         match tone {
@@ -821,6 +841,10 @@ impl AppInner {
         self.scrollers.borrow_mut().insert(page, s.clone());
     }
 
+    pub fn register_advanced(&self, page: Page, expander: &gtk::Expander) {
+        self.advanced.borrow_mut().insert(page, expander.clone());
+    }
+
     fn build_page(self: &Rc<Self>, p: Page) -> gtk::Widget {
         let w = pages::build(self, p);
         self.page_built.borrow_mut().insert(p, w.clone());
@@ -832,6 +856,7 @@ impl AppInner {
     pub fn rebuild(self: &Rc<Self>, refocus: Option<&'static str>) {
         self.building.set(true);
         let visible = self.current.get();
+        let view = self.stack.visible_child_name();
         let scroll = self
             .scrollers
             .borrow()
@@ -841,6 +866,7 @@ impl AppInner {
         self.rows.borrow_mut().clear();
         self.scrollers.borrow_mut().clear();
         self.on_change.borrow_mut().clear();
+        let old_advanced = self.advanced.take();
         let old: Vec<(Page, gtk::Widget)> = self
             .page_built
             .borrow()
@@ -851,25 +877,33 @@ impl AppInner {
         self.stack.set_transition_duration(0);
         for (p, w) in old {
             let nw = self.build_page(p);
+            if old_advanced.get(&p).is_some_and(gtk::Expander::is_expanded) {
+                if let Some(section) = self.advanced.borrow().get(&p) {
+                    section.set_expanded(true);
+                }
+            }
             self.stack.remove(&w);
             self.stack.add_named(&nw, Some(p.slug()));
         }
-        if self.search.text().is_empty() {
-            self.stack.set_visible_child_name(visible.slug());
-        } else {
-            self.stack.set_visible_child_name("search");
-        }
+        self.stack
+            .set_visible_child_name(view.as_deref().unwrap_or(visible.slug()));
         self.stack.set_transition_duration(tr);
         self.building.set(false);
         let a = self.clone();
         glib::idle_add_local_once(move || {
-            if let Some(s) = a.scrollers.borrow().get(&visible) {
-                s.vadjustment().set_value(scroll);
+            if a.stack.visible_child_name().as_deref() != Some(visible.slug()) {
+                return;
             }
-            if let Some(id) = refocus {
-                if let Some(r) = a.rows.borrow().get(id) {
-                    r.focus.grab_focus();
+            if let Some(s) = a.scrollers.borrow().get(&visible) {
+                if let Some(r) = refocus.and_then(|id| a.rows.borrow().get(id).cloned()) {
+                    if let Some(viewport) = s.child().and_downcast::<gtk::Viewport>() {
+                        widgets::open_expanders(viewport.upcast_ref(), &r.row);
+                        viewport.set_scroll_to_focus(false);
+                        r.focus.grab_focus();
+                        viewport.set_scroll_to_focus(true);
+                    }
                 }
+                s.vadjustment().set_value(scroll);
             }
         });
         self.refresh_header();
@@ -914,6 +948,17 @@ impl AppInner {
         self.building.set(true);
         if let Some((_, row, _)) = self.nav_rows.borrow().iter().find(|(q, _, _)| *q == p) {
             self.nav.select_row(Some(row));
+            let row = row.clone();
+            glib::idle_add_local_once(move || {
+                if row.is_selected() {
+                    if let Some(viewport) = row
+                        .ancestor(gtk::Viewport::static_type())
+                        .and_downcast::<gtk::Viewport>()
+                    {
+                        viewport.scroll_to(&row, None);
+                    }
+                }
+            });
         }
         self.building.set(false);
         self.refresh_header();
@@ -940,7 +985,8 @@ impl AppInner {
             self.show_page(self.current.get());
             return;
         }
-        let all = catalog::all();
+        let mut all = catalog::all();
+        all.retain(|entry| pages::windows::setting_available(entry.id));
         let hits = search::search(&all, q);
         while let Some(c) = self.results.first_child() {
             self.results.remove(&c);
@@ -1022,28 +1068,33 @@ impl AppInner {
         let Some(e) = catalog::find(id) else { return };
         self.show_page(e.page);
         let a = self.clone();
-        // Let the page lay out first.
+        // Let the page lay out first; a setting inside a collapsed
+        // Advanced section is revealed, then laid out again.
         glib::timeout_add_local_once(Duration::from_millis(60), move || {
             let reg = a.rows.borrow().get(id).cloned();
             let Some(reg) = reg else { return };
-            if let Some(s) = a.scrollers.borrow().get(&e.page) {
-                if let Some(child) = s.child() {
-                    if let Some(pt) = reg
-                        .row
-                        .compute_point(&child, &gtk::graphene::Point::new(0.0, 0.0))
-                    {
-                        let adj = s.vadjustment();
-                        let target = (pt.y() as f64 - 24.0)
-                            .clamp(0.0, (adj.upper() - adj.page_size()).max(0.0));
-                        widgets::animate_adjustment(&adj, target, a.motion_ms(260));
-                    }
+            let scroller = a.scrollers.borrow().get(&e.page).cloned();
+            let delay = if scroller
+                .as_ref()
+                .is_some_and(|s| widgets::open_expanders(s.upcast_ref(), &reg.row))
+            {
+                120
+            } else {
+                0
+            };
+            glib::timeout_add_local_once(Duration::from_millis(delay), move || {
+                reg.row.add_css_class("fs-flash");
+                reg.focus.grab_focus();
+                if let Some(viewport) = scroller
+                    .and_then(|s| s.child())
+                    .and_then(|w| w.downcast::<gtk::Viewport>().ok())
+                {
+                    viewport.scroll_to(&reg.row, None);
                 }
-            }
-            reg.row.add_css_class("fs-flash");
-            reg.focus.grab_focus();
-            let row = reg.row.clone();
-            glib::timeout_add_local_once(Duration::from_millis(1100), move || {
-                row.remove_css_class("fs-flash")
+                let row = reg.row.clone();
+                glib::timeout_add_local_once(Duration::from_millis(1100), move || {
+                    row.remove_css_class("fs-flash")
+                });
             });
         });
     }
@@ -1142,6 +1193,7 @@ impl AppInner {
         match r {
             Ok(Some(label)) => {
                 self.apply_style();
+                self.sync_system_scheme();
                 let focus_id = self.focused_id();
                 self.rebuild(focus_id);
                 notify_service();

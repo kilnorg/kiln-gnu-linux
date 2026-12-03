@@ -20,6 +20,7 @@ fn main() -> ExitCode {
 
     let contrast = audit_all_themes();
     let focus = audit_focus_indicators();
+    let all_pass = contrast.all_pass() && focus.all_pass();
 
     if as_json {
         println!("{}", report_to_json(&contrast));
@@ -37,14 +38,16 @@ fn main() -> ExitCode {
             focus.reduced_motion.themes_honouring_reduced_motion,
             focus.reduced_motion.themes_checked,
         );
-        if total_failures == 0 {
+        if all_pass {
             println!("Result: PASS — every required pair meets WCAG 2.2 AA.");
-        } else {
+        } else if total_failures > 0 {
             println!("Result: FAIL — {total_failures} check(s) below their WCAG 2.2 AA threshold.");
+        } else {
+            println!("Result: FAIL — reduced-motion preference is not honoured by every theme.");
         }
     }
 
-    if strict && !contrast.all_pass() {
+    if strict && !all_pass {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

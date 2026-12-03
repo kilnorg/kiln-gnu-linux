@@ -6,6 +6,10 @@ pub mod animation;
 pub mod appearance;
 pub mod defaultapps;
 pub mod displays;
+pub mod keyboard;
+pub mod login;
+mod pairing;
+mod radios;
 pub mod startmenu;
 pub mod system;
 pub mod taskbar;
@@ -21,13 +25,16 @@ pub fn build(app: &App, p: Page) -> gtk::Widget {
     match p {
         Page::Appearance => appearance::build(app),
         Page::Wallpaper => wallpaper::build(app),
+        Page::LoginScreen => login::build(app),
         Page::Animation => animation::build(app),
         Page::Taskbar => taskbar::build(app),
         Page::StartMenu => startmenu::build(app),
         Page::Windows => windows::build(app),
         Page::Displays => displays::build(app),
+        Page::Keyboard => keyboard::build(app),
         Page::Sound => system::sound(app),
         Page::Network => system::network(app),
+        Page::Bluetooth => radios::bluetooth(app),
         Page::Power => system::power(app),
         Page::DefaultApps => defaultapps::build(app),
         Page::About => about::build(app),

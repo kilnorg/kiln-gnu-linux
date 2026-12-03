@@ -25,6 +25,10 @@ pub const ICONS: &[(&str, &str)] = &[
     ("display", include_str!("../resources/icons/display.svg")),
     ("about", include_str!("../resources/icons/about.svg")),
     ("keyboard", include_str!("../resources/icons/keyboard.svg")),
+    (
+        "bluetooth",
+        include_str!("../resources/icons/bluetooth.svg"),
+    ),
     ("undo", include_str!("../resources/icons/undo.svg")),
     ("import", include_str!("../resources/icons/import.svg")),
     ("export", include_str!("../resources/icons/export.svg")),
@@ -208,11 +212,9 @@ mod tests {
             }
         }
         assert!(TAOCI_LOCKUP_FULL.contains("Taoci GNU/Linux"));
-        // about.rs sizes the brush lockup by adding width/height to the opening <svg tag.
+        // about.rs rescales the lockup by replacing this exact size.
         for svg in [TAOCI_LOCKUP_FULL, TAOCI_LOCKUP_FULL_ON_DARK] {
-            assert!(svg.starts_with("<svg "));
-            assert!(svg.contains("viewBox=\"0 0 1016 256\""));
-            assert!(!svg[..svg.find('>').unwrap()].contains("width="));
+            assert!(svg.contains("width=\"1385\" height=\"256\""));
         }
     }
 }

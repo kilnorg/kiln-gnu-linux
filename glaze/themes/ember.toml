@@ -1,9 +1,10 @@
 # Example shareable theme: darker ember accent, roomier bar, thicker strokes.
 [meta]
-name = "Clay Ember"
+name = "Orange"
 schema = 1
 base = "clay"
 author = "Glaze"
+license = "MIT"
 
 [palette]
 accent = "#b5502c"

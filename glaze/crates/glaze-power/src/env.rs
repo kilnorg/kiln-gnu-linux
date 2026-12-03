@@ -19,6 +19,10 @@ pub struct SessionEnv {
     /// logind/systemd system tooling is present (`systemctl`/`loginctl` on
     /// `$PATH`). On Fedora this implies systemd is PID 1.
     pub has_logind: bool,
+    /// `systemctl` is on `$PATH`. Without it (OpenRC with elogind, e.g.
+    /// KediLinux) machine power goes through `loginctl`.
+    #[serde(default = "default_true")]
+    pub has_systemctl: bool,
     /// A `systemd --user` manager is running for this session
     /// (`$XDG_RUNTIME_DIR/systemd` exists).
     pub has_systemd_user: bool,
@@ -27,6 +31,9 @@ pub struct SessionEnv {
     /// A lock mechanism is available: either logind's `lock-session` signal or a
     /// known Wayland locker binary on `$PATH`.
     pub has_lock_screen: bool,
+    /// Detected Wayland screen-locker binary on `$PATH`, if any.
+    #[serde(default)]
+    pub locker: Option<String>,
 }
 
 impl SessionEnv {
@@ -42,10 +49,24 @@ impl SessionEnv {
         SessionEnv {
             session_id,
             has_logind,
+            has_systemctl: has_logind,
             has_systemd_user,
             is_wayland,
             has_lock_screen,
+            locker: None,
         }
+    }
+
+    /// Same environment, with `systemctl` presence set explicitly.
+    pub fn with_systemctl(mut self, has_systemctl: bool) -> Self {
+        self.has_systemctl = has_systemctl;
+        self
+    }
+
+    /// Same environment, with the detected Wayland locker binary set explicitly.
+    pub fn with_locker(mut self, locker: Option<String>) -> Self {
+        self.locker = locker;
+        self
     }
 
     /// An environment that claims nothing: every action will be reported as
@@ -81,18 +102,20 @@ impl SessionEnv {
 
         // logind's `lock-session` is itself a lock mechanism; otherwise accept a
         // known Wayland locker. We do not claim a lock screen we cannot see.
-        let has_lock_screen = has_logind
-            || on_path("swaylock")
-            || on_path("swaylock-effects")
-            || on_path("gtklock")
-            || on_path("hyprlock");
+        let locker = ["swaylock", "swaylock-effects", "gtklock", "hyprlock"]
+            .into_iter()
+            .find(|p| on_path(p))
+            .map(str::to_string);
+        let has_lock_screen = has_logind || locker.is_some();
 
         SessionEnv {
             session_id,
             has_logind,
+            has_systemctl,
             has_systemd_user,
             is_wayland,
             has_lock_screen,
+            locker,
         }
     }
 
@@ -107,6 +130,10 @@ impl Default for SessionEnv {
     fn default() -> Self {
         SessionEnv::unsupported()
     }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Look up an executable name on `$PATH` (Unix only).

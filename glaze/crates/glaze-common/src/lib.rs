@@ -23,6 +23,7 @@ pub mod brand;
 pub mod config;
 pub mod config_check;
 pub mod ipc;
+pub mod keyboard;
 pub mod model;
 pub mod paths;
 /// Re-export of the design tokens. `glaze_common::theme::*` stays valid; the

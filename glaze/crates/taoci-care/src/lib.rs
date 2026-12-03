@@ -59,12 +59,12 @@ pub fn parse_size(s: &str) -> Option<u64> {
         'M' | 'm' => (&s[..s.len() - 1], 1 << 20),
         'G' | 'g' => (&s[..s.len() - 1], 1 << 30),
         'T' | 't' => (&s[..s.len() - 1], 1 << 40),
-        'B' => (&s[..s.len() - 1], 1),
+        'B' | 'b' => (&s[..s.len() - 1], 1),
         c if c.is_ascii_digit() => (s, 1),
         _ => return None,
     };
     let v: f64 = num.trim().parse().ok()?;
-    if v < 0.0 {
+    if !v.is_finite() || v < 0.0 {
         return None;
     }
     Some((v * mul as f64) as u64)
@@ -83,12 +83,12 @@ pub fn parse_journald_cap(conf: &str) -> Option<u64> {
         .filter(|l| !l.starts_with('#') && !l.starts_with(';'))
         .filter_map(|l| l.strip_prefix("SystemMaxUse="))
         .filter_map(parse_size)
-        .last()
+        .next_back()
 }
 
 pub fn journal_finding(usage: Option<u64>, cap: Option<u64>) -> Option<Finding> {
-    let over = usage.map_or(false, |u| u > JOURNAL_CAP_BYTES);
-    let uncapped = cap.map_or(true, |c| c > JOURNAL_CAP_BYTES);
+    let over = usage.is_some_and(|u| u > JOURNAL_CAP_BYTES);
+    let uncapped = cap.is_none_or(|c| c > JOURNAL_CAP_BYTES);
     if !over && !uncapped {
         return None;
     }

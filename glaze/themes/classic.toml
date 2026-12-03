@@ -6,7 +6,7 @@ name = "Glaze Classic"
 schema = 1
 base = "classic"
 author = "Glaze"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [metrics]
 panel_height = 36
