@@ -23,7 +23,9 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq --no-install-recommends git perl ca-certificates python3 >/dev/null
 W=/tmp/w; rm -rf "$W"; mkdir -p "$W"; cd "$W"
-newest_tag() { git -C "$1" tag --list --sort=-v:refname | head -1; }
+# Final releases only: pre-release tags (v1.2-rc1, 1.2b2, 1.2-alpha, -dev, -pre) are never built, and
+# git's version sort would put them above the final release anyway.
+newest_tag() { git -C "$1" tag --list --sort=-v:refname | grep -viE '[-.~]?(rc|alpha|beta|a|b|pre|dev)[0-9.]*$' | head -1; }
 git clone -q https://github.com/achillesorg/AUPL.git aupl
 git clone -q https://github.com/achillesorg/AchillesHub.git hub
 AUPL_TAG="${AUPL_REF:-$(newest_tag aupl)}"; AH_TAG="${AH_REF:-$(newest_tag hub)}"
@@ -73,7 +75,7 @@ else echo "aupl: no release tag yet, not built"; fi
 if [ -n "$AH_TAG" ]; then
 # ---- ah (client only)
 V="$(version hub)"; D="$W/deb-ah"; L="$D/usr/share/ah/achilleshub"
-install -d "$L"; printf '"""AchillesHub terminal client (ah), packaged without the server."""\n\n__version__ = "%s"\n' "${base:-0}" > "$L/__init__.py"
+install -d "$L"; printf '"""AchillesHub terminal client (ah), packaged without the server."""\n\n__version__ = "%s"\n' "$V" > "$L/__init__.py"
 install -m644 hub/achilleshub/ah_cli.py hub/achilleshub/ah_tui.py "$L/"
 grep -hoE '^\s*from \.[a-z_]+ import|^\s*from \. import [a-z_]+' "$L"/ah_*.py | grep -vE '\.ah_(cli|tui) import|from \. import __version__' \
   && { echo "ah imports more of achilleshub than the client modules" >&2; exit 1; } || true
@@ -94,7 +96,7 @@ mkpkg "$D" ah "$V" all "python3 (>= 3.10), git" "AchillesHub command-line client
  achhub. Configuration in ~/.config/achilleshub/cli.json; the default
  host is https://hub.mandrusia.tech." https://github.com/achillesorg/AchillesHub
 else echo "ah: no release tag yet, not built"; fi
-ls /out/*.deb >/dev/null 2>&1 || { echo "nothing to build: neither project has a release tag"; chown -R "$HOST_UID:$HOST_GID" /out; exit 0; }
-( cd /out && sha256sum -- *.deb > SHA256SUMS )
+if ls /out/*.deb >/dev/null 2>&1; then ( cd /out && sha256sum -- *.deb > SHA256SUMS )
+else echo "nothing to build: neither project has a release tag"; : > /out/SHA256SUMS; fi   # empty set
 printf 'aupl %s\nah %s\n' "$(git -C aupl rev-parse HEAD)" "$(git -C hub rev-parse HEAD)" > /out/SOURCES
 chown -R "$HOST_UID:$HOST_GID" /out

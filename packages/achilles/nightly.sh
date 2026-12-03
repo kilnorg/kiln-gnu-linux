@@ -13,20 +13,17 @@ want="$(for r in AUPL AchillesHub; do git ls-remote --tags https://github.com/ac
 [ "$want" = "$(cat "$S/state" 2>/dev/null)" ] && exit 0
 echo "$(date -Is) sources changed ($want): building"
 rm -rf "$S/out"; "$HERE/build-debs.sh" "$S/out"
-(cd "$S/out" && sha256sum -c --quiet SHA256SUMS)
-# A package whose version did not change keeps the bytes already staged: the APT
-# repo must never carry two different files under one name. A project with no new
-# build keeps its staged package (stage-set.sh replaces the whole set).
+[ -s "$S/out/SHA256SUMS" ] && (cd "$S/out" && sha256sum -c --quiet SHA256SUMS)
+# Only projects with a release tag are built, and the set is replaced as a whole: a project without a
+# tag (or whose tags were removed) leaves the repository; with no tags at all an empty set is staged.
+# A package whose version did not change keeps the bytes already staged: the APT repo must never carry
+# two different files under one name.
 staged="${EXTRAS_ROOT:-/srv/iso/extras}/achilles"
-ls "$S"/out/*.deb >/dev/null 2>&1 || { echo "$(date -Is) no release tags: nothing staged"; echo "$want" > "$S/state"; exit 0; }
 for d in "$S"/out/*.deb; do
+  [ -f "$d" ] || continue
   [ -f "$staged/${d##*/}" ] && cp -p "$staged/${d##*/}" "$d"
 done
-for d in "$staged"/*.deb; do
-  [ -f "$d" ] || continue
-  p="${d##*/}"; p="${p%%_*}"
-  ls "$S"/out/"${p}"_*.deb >/dev/null 2>&1 || cp -p "$d" "$S/out/"
-done
-(cd "$S/out" && sha256sum *.deb > SHA256SUMS)
+if ls "$S"/out/*.deb >/dev/null 2>&1; then (cd "$S/out" && sha256sum *.deb > SHA256SUMS)
+else echo "$(date -Is) no release tags: staging an empty set"; : > "$S/out/SHA256SUMS"; fi
 "$HERE/../stage-set.sh" achilles "$S/out"
 echo "$want" > "$S/state"
