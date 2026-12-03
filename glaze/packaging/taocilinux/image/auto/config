@@ -18,7 +18,10 @@ cp "arch/$ARCH.list" config/package-lists/arch.list.chroot
 [ "$ARCH" = amd64 ] || rm -rf config/bootloaders/syslinux_common
 
 lb config noauto \
-  --distribution trixie \
+  --distribution forky \
+  --security true \
+  --updates false \
+  --backports false \
   --architectures "$ARCH" \
   --archive-areas "main contrib non-free non-free-firmware" \
   --binary-images iso-hybrid \

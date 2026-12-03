@@ -96,7 +96,7 @@ Presentation {
 
     TaociSlide {
         heading: "Welcome to Taoci GNU/Linux"
-        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: Debian 13 underneath, the Glaze desktop on top."
+        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: rolling on Debian testing, with the Taoci kernel and the Glaze desktop."
     }
     TaociSlide {
         heading: "Glaze, your desktop"
@@ -104,7 +104,7 @@ Presentation {
     }
     TaociSlide {
         heading: "Apps included"
-        body: "Taoci Files, Terminal, Text, Viewer, Calculator, Monitor and Firefox are ready to use. More apps come from Debian (apt) and Flathub through the Taoci Store."
+        body: "Taoci Files, Terminal, Text, Viewer, Calculator, Monitor and Firefox are ready to use. More apps come from the Taoci and Debian repositories (apt) and Flathub through the Taoci Store."
     }
     TaociSlide {
         heading: "After the restart"

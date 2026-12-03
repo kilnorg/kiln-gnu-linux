@@ -1,5 +1,7 @@
 # ADR-0006 — Debian 13 / TaociLinux target and the tty1 session path
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 - **Status:** Accepted
 - **Date:** 2026-11-11
 - **Deciders:** the user (docs/decisions.md Q8), implemented in M0

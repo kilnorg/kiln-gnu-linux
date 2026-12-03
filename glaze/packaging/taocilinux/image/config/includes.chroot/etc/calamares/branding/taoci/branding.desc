@@ -15,7 +15,7 @@ strings:
     shortProductName: "Taoci"
     version: "beta"
     shortVersion: "beta"
-    versionedName: "Taoci GNU/Linux (beta, Debian 13 base)"
+    versionedName: "Taoci GNU/Linux 26.11 (beta)"
     shortVersionedName: "Taoci beta"
     bootloaderEntryName: "Taoci"
     productUrl: ""

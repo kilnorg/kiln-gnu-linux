@@ -34,7 +34,7 @@ osr() {  # file
   for k in VERSION_ID HOME_URL SUPPORT_URL BUG_REPORT_URL; do [ -n "$(v $k)" ] || bad "$f: $k unset"; done
   [ "$(v LOGO)" = taoci-logo ] || bad "$f: LOGO must be taoci-logo"
   [ -z "$(v CPE_NAME)" ] || bad "$f: CPE_NAME must be unset"
-  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (trixie) must be kept for third-party repos"
+  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (the Debian testing codename, forky) must be set for third-party repos"
   sed -n 's/^PRETTY_NAME=//p;s/^NAME=//p' "$f" | grep -qi debian && bad "$f: NAME/PRETTY_NAME contain Debian"
 }
 

@@ -1,10 +1,10 @@
 # Building the Taoci GNU/Linux live ISO for real x86_64 hardware
 
 Result: `taoci-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs (Secure Boot must be off).
-Debian 13 base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
+Debian testing (forky) base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
 Both variants install `taoci-base` as part of the image build. It provides the
-Taoci GNU/Linux 26.11 system identity and desktop portal defaults. The Debian `trixie` and
-`trixie-security` APT sources continue to supply distribution updates.
+Taoci GNU/Linux 26.11 system identity, the Taoci APT repository and the pins that keep the
+system on Debian testing (`forky`, `forky-security`) with Taoci's packages on top.
 Run `taoci-care check` from the desktop terminal to look for package
 configuration errors, low free space and oversized system logs.
 
@@ -49,7 +49,7 @@ cd taoci-gnu-linux
 build/x86/build-iso.sh            # add --slim for the small image
 sha256sum -c out/taoci-gnulinux-amd64.iso.sha256
 ```
-Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian 13 amd64 machine without Docker you could run
+Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian testing amd64 machine without Docker you could run
 `build/x86/build-iso.sh --in-container` as root after installing the packages listed in `build/x86/Dockerfile`; that path is untested.
 
 ## Writing the ISO to a USB stick on Windows
@@ -90,7 +90,7 @@ The amd64 configuration passed `lb config` in the Debian 13 ARM64 VM, which gene
 Still pending are the complete Docker and ISO builds, the GitHub Actions run, and BIOS and UEFI boot tests. Installer, firmware and real-GPU validation require a built image.
 
 ## Files
-- `build/x86/Dockerfile`: Debian 13 amd64 builder: Rust (rustup stable, Glaze needs 1.92+), GTK4/layer-shell/wayland/xkbcommon/libinput/udev/seat/gbm dev libs, Taoci apps build-deps (via `apt-get build-dep` of the forked packages), live-build, syslinux, grub-efi-amd64-bin, xorriso.
+- `build/x86/Dockerfile`: Debian testing (forky) amd64 builder: Rust (rustup stable, Glaze needs 1.92+), GTK4/layer-shell/wayland/xkbcommon/libinput/udev/seat/gbm dev libs, Taoci apps build-deps (via `apt-get build-dep` of the forked packages), live-build, syslinux, grub-efi-amd64-bin, xorriso.
 - `build/x86/build-iso.sh`: host side (docker build + docker run --privileged) and container side (stage 1 compile, stage 2 live-build).
 - `glaze/packaging/taocilinux/image/`: the live-build recipe, shared with arm64 (`TAOCI_ARCH`, `arch/<arch>.list`, `config/bootloaders/` for the 3 boot entries).
 - `.github/workflows/build-iso.yml`: Actions workflow.

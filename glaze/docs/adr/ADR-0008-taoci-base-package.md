@@ -1,5 +1,7 @@
 # ADR-0008 — Taoci base package
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 ## Decision
 
 Taoci GNU/Linux 26.11 is a Debian 13 derivative. The image keeps Debian's kernel,

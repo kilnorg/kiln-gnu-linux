@@ -1,5 +1,7 @@
 # Taoci GNU/Linux: additional feature plan
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](../adr/ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 Status: proposal, 2026-11-19. Nothing here is built or committed.
 Scope: features NOT already planned in `TAOCI-PLAN.md`, `drivers.md`, `fresh-software.md`,
 `tool-suite.md`, `windows-switcher.md`, `convergence.md`. Where a feature touches a
