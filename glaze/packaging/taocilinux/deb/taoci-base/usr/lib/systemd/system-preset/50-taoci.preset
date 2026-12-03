@@ -2,3 +2,5 @@
 disable NetworkManager-wait-online.service
 enable fstrim.timer
 enable taoci-flatpak-update.timer
+# D-Bus starts it on first use; no need to spend a second at boot.
+disable blueman-mechanism.service

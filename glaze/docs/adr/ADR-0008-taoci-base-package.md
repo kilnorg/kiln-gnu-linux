@@ -25,7 +25,7 @@ portal.
 The package ships on the image and can be installed on the Debian 13
 development VM. APT continues to use Debian's signed upstream repositories
 for base and security updates. Taoci packages are also published in the signed
-APT repository `https://taocilinux.org/taoci-apt` (source: `taocilinux/taoci-apt`, suite `trixie`, component `main`).
+APT repository `https://repo.taocilinux.org/apt` (source: `taocilinux/taoci-apt`, suite `trixie`, component `main`).
 From 26.11-7, `taoci-base` ships that source (`/etc/apt/sources.list.d/taoci.sources`) and the archive key
 (`/usr/share/keyrings/taoci-archive-keyring.gpg`), so installed systems receive `taoci-base` updates through APT.
 
