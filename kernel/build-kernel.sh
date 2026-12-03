@@ -77,7 +77,7 @@ IMGPKG="$(apt-cache depends linux-image-amd64 2>/dev/null | awk '/Depends: linux
 ABI="${IMGPKG#linux-image-}"
 # the config has moved between packages over time (/boot/config-<abi> in linux-image-*,
 # now /usr/lib/modules/<abi>/config in linux-base-*): look in the image and its <abi> dependencies
-( cd "$W/dl" && apt-get download -qq "$IMGPKG" $(apt-cache depends "$IMGPKG" | awk -v a="$ABI" '/Depends: linux-/ && $2 ~ a"$" {print $2}') )
+( cd "$W/dl" && apt-get download -qq "$IMGPKG" $(apt-cache depends "$IMGPKG" | awk -v a="$ABI" '/Depends: linux-/ && substr($2, length($2) - length(a) + 1) == a {print $2}') )
 found=""
 for d in "$W"/dl/linux-*"${ABI}"_*.deb; do
   path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -E "^\./(boot/config-${ABI}|usr/lib/modules/${ABI}/config)\$" | head -1 || true)"
