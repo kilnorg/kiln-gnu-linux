@@ -25,9 +25,19 @@ impl SessionLockHandler for State {
         self.locked_since = self.now();
         self.lock_surfaces.retain(|(_, s)| s.alive());
         // Nothing but the lock (and the paper background) is drawn from the
-        // next frame on; keyboard focus leaves every client.
+        // next frame on; drop active grabs/overlays and clear keyboard focus.
+        let serial = SERIAL_COUNTER.next_serial();
+        let time = self.now().as_millis() as u32;
+        let pointer = self.pointer.clone();
+        pointer.unset_grab(self, serial, time);
         let keyboard = self.seat.get_keyboard().expect("keyboard");
+        keyboard.unset_grab(self);
         keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
+        self.wm.end_cycle();
+        self.switcher = None;
+        self.dnd_icon = None;
+        self.snap_preview = None;
+        self.resizing = None;
         self.needs_redraw = true;
         confirmation.lock();
     }

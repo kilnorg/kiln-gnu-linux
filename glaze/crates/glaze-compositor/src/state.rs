@@ -12,9 +12,11 @@
 
 use smithay::wayland::seat::WaylandFocus;
 use std::ffi::OsString;
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use calloop::{LoopHandle, LoopSignal};
+use glaze_common::keyboard::{self, Keymap};
 use glaze_wm::{LayoutScope, ModeRequest, Rect};
 use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::gles::GlesTexture;
@@ -30,7 +32,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::DisplayHandle;
-use smithay::utils::{Logical, Point, Size, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, Serial, Size, SERIAL_COUNTER};
 use smithay::wayland::compositor::{with_states, CompositorClientState, CompositorState};
 use smithay::wayland::foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListState};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
@@ -90,7 +92,7 @@ pub struct WindowEntry {
     /// animation ends.
     pub shown: bool,
     pub title_state: Option<TitleState>,
-    pub title_buffer: Option<MemoryRenderBuffer>,
+    pub title_buffer: Option<TitleBuffer>,
     pub hovered: Option<Button>,
     pub pressed: Option<Button>,
     pub ext_handle: Option<ForeignToplevelHandle>,
@@ -100,7 +102,7 @@ pub struct WindowEntry {
     /// Snapshot (old outer rect + textures) shown during a size morph.
     pub morph: Option<(Rect, Vec<GhostSurface>)>,
     /// Previous title bar and when the crossfade to the new one started.
-    pub prev_title: Option<(MemoryRenderBuffer, Duration)>,
+    pub prev_title: Option<(TitleBuffer, Duration)>,
 }
 
 impl WindowEntry {
@@ -166,12 +168,19 @@ pub struct GhostSurface {
     pub transform: smithay::utils::Transform,
 }
 
+/// A painted title bar and its size in logical pixels (scale 1).
+#[derive(Clone)]
+pub struct TitleBuffer {
+    pub buffer: MemoryRenderBuffer,
+    pub size: (i32, i32),
+}
+
 /// A window that is gone but still animating out.
 pub struct Ghost {
     pub rest: Rect,
     pub insets: Insets,
     pub surfaces: Vec<GhostSurface>,
-    pub title_buffer: Option<MemoryRenderBuffer>,
+    pub title_buffer: Option<TitleBuffer>,
     pub parts: FrameParts,
     pub anim: WindowAnim,
 }
@@ -202,6 +211,7 @@ pub struct State {
     pub loop_signal: LoopSignal,
     pub socket_name: OsString,
     pub control_socket: Option<std::path::PathBuf>,
+    spawned_clients: Vec<Child>,
 
     pub compositor_state: CompositorState,
     pub shm_state: ShmState,
@@ -221,6 +231,7 @@ pub struct State {
     pub fractional_scale_state: FractionalScaleManagerState,
     pub foreign_toplevel_list_state: ForeignToplevelListState,
     pub wlr_foreign_toplevel: WlrForeignToplevelState,
+    pub screencopy: crate::screencopy::ScreencopyState,
     pub cursor_shape_state: smithay::wayland::cursor_shape::CursorShapeManagerState,
     pub session_lock_state: smithay::wayland::session_lock::SessionLockManagerState,
     pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
@@ -240,6 +251,15 @@ pub struct State {
     pub seat: Seat<Self>,
     pub pointer: PointerHandle<Self>,
     pub cursor_status: CursorImageStatus,
+    /// Icon of a client drag-and-drop in progress (drawn at the pointer).
+    pub dnd_icon: Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+    /// The icon's hotspot: the sum of its surface offsets (`wl_surface.offset`).
+    pub dnd_icon_offset: smithay::utils::Point<i32, smithay::utils::Logical>,
+    /// The latest pointer button press, for drags started inside a popup.
+    pub last_press: Option<Serial>,
+    /// A drag started inside a grabbing popup: give the popup its grab back
+    /// once the drag ends.
+    pub dnd_from_popup: bool,
     pub pointer_location: Point<f64, Logical>,
 
     pub space: Space<Window>,
@@ -292,6 +312,11 @@ pub struct State {
     pub ipc_new: Vec<String>,
     /// mtimes of the config file and the colour-scheme file.
     pub config_stamp: Option<(Option<std::time::SystemTime>, Option<std::time::SystemTime>)>,
+    theme_stamps: Vec<(std::path::PathBuf, Option<std::time::SystemTime>)>,
+    system_keymap_stamp: [Option<std::time::SystemTime>; keyboard::SYSTEM_CONFIG_PATHS.len()],
+    // Record failed requests too, so appearance changes do not keep retrying them.
+    keyboard_keymaps: [Keymap; 2],
+    applied_keymap: Keymap,
     /// (dark, accent) last derived from config, to apply only real changes.
     pub config_look: Option<(bool, Option<String>)>,
     /// Motion from the command line / environment (wins over config).
@@ -387,6 +412,7 @@ impl State {
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(dh);
         let foreign_toplevel_list_state = ForeignToplevelListState::new::<Self>(dh);
         let wlr_foreign_toplevel = WlrForeignToplevelState::new(dh);
+        let screencopy = crate::screencopy::ScreencopyState::new(dh);
         let cursor_shape_state =
             smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Self>(dh);
         let xwayland_shell_state =
@@ -397,12 +423,16 @@ impl State {
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(dh, SEAT_NAME);
         let pointer = seat.add_pointer();
-        seat.add_keyboard(
-            XkbConfig::default(),
-            KEY_REPEAT_DELAY_MS,
-            KEY_REPEAT_RATE_HZ,
-        )
-        .map_err(|e| std::io::Error::other(format!("keyboard (libxkbcommon?): {e}")))?;
+        let config_path = glaze_common::paths::glaze_config_dir().join("config.toml");
+        let keyboard = glaze_common::GlazeConfig::load_from(&config_path)
+            .map(|config| config.keyboard)
+            .unwrap_or_default();
+        let system = Keymap::system();
+        let keyboard_keymaps = [system.with_preference(&keyboard), system];
+        let applied_keymap = configure_keyboard(&keyboard_keymaps, None, |keymap| {
+            seat.add_keyboard(keymap, KEY_REPEAT_DELAY_MS, KEY_REPEAT_RATE_HZ)
+                .map(|_| ())
+        })?;
 
         let title_font = match crate::frame::load_title_font() {
             Some((font, path)) => {
@@ -421,7 +451,7 @@ impl State {
              zxdg_decoration_manager_v1, zwlr_layer_shell_v1, wp_viewporter, \
              wp_fractional_scale_manager_v1, ext_foreign_toplevel_list_v1, \
              zwlr_foreign_toplevel_manager_v1, wp_cursor_shape_manager_v1, ext_session_lock_manager_v1, \
-             org_kde_kwin_server_decoration_manager, zwlr_data_control_manager_v1"
+             org_kde_kwin_server_decoration_manager, zwlr_data_control_manager_v1, zwlr_screencopy_manager_v1"
         );
 
         Ok(Self {
@@ -430,6 +460,7 @@ impl State {
             loop_signal,
             socket_name,
             control_socket: None,
+            spawned_clients: Vec::new(),
             compositor_state,
             shm_state,
             xdg_shell_state,
@@ -446,6 +477,7 @@ impl State {
             fractional_scale_state,
             foreign_toplevel_list_state,
             wlr_foreign_toplevel,
+            screencopy,
             cursor_shape_state,
             session_lock_state,
             xwayland_shell_state,
@@ -460,6 +492,10 @@ impl State {
             seat,
             pointer,
             cursor_status: CursorImageStatus::default_named(),
+            dnd_icon: None,
+            dnd_icon_offset: (0, 0).into(),
+            last_press: None,
+            dnd_from_popup: false,
             pointer_location: Point::from((0.0, 0.0)),
             space: Space::default(),
             output: None,
@@ -495,6 +531,10 @@ impl State {
             ipc_last: String::new(),
             ipc_new: Vec::new(),
             config_stamp: None,
+            theme_stamps: Vec::new(),
+            system_keymap_stamp: [None; keyboard::SYSTEM_CONFIG_PATHS.len()],
+            keyboard_keymaps,
+            applied_keymap,
             config_look: None,
             motion_override: options.motion_override,
             snap_preview: None,
@@ -541,19 +581,62 @@ impl State {
         self.needs_redraw = true;
     }
 
-    /// Re-read `~/.config/glaze/config.toml` and `~/.config/glaze/colour-scheme`
-    /// when they changed: frame scheme/accent and motion settings follow live.
+    /// Reload the keyboard layout, frame palette and motion when their files change.
     pub fn reload_config(&mut self, force: bool) {
         let dir = glaze_common::paths::glaze_config_dir();
         let cfg_path = dir.join("config.toml");
         let scheme_path = dir.join("colour-scheme");
         let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let stamp = (mtime(&cfg_path), mtime(&scheme_path));
-        if !force && self.config_stamp == Some(stamp) {
+        let system_keymap_stamp =
+            keyboard::SYSTEM_CONFIG_PATHS.map(|path| mtime(std::path::Path::new(path)));
+        if !force
+            && self.config_stamp == Some(stamp)
+            && self.system_keymap_stamp == system_keymap_stamp
+            && self
+                .theme_stamps
+                .iter()
+                .all(|(path, stamp)| mtime(path) == *stamp)
+        {
             return;
         }
         self.config_stamp = Some(stamp);
+        self.system_keymap_stamp = system_keymap_stamp;
         let cfg = glaze_common::config::GlazeConfig::load_from(&cfg_path).ok();
+        if cfg.is_some() || stamp.0.is_none() {
+            let keyboard = cfg
+                .as_ref()
+                .map(|cfg| cfg.keyboard.clone())
+                .unwrap_or_default();
+            let system = Keymap::system();
+            let next = [system.with_preference(&keyboard), system];
+            if next != self.keyboard_keymaps {
+                if let Some(keyboard) = self.seat.get_keyboard() {
+                    let previous = self.applied_keymap.clone();
+                    match configure_keyboard(&next, Some(&previous), |keymap| {
+                        keyboard.set_xkb_config(self, keymap)
+                    }) {
+                        Ok(applied) => self.applied_keymap = applied,
+                        Err(error) => warn!(%error, "keeping the current keyboard layout"),
+                    }
+                }
+                self.keyboard_keymaps = next;
+            }
+        }
+        self.theme_stamps = cfg
+            .as_ref()
+            .and_then(|c| c.appearance.theme_file.as_deref())
+            .map(|spec| {
+                let dirs = glaze_common::config_check::theme_dirs();
+                glaze_common::config_check::theme_file_candidates(spec, &dirs)
+                    .into_iter()
+                    .map(|path| {
+                        let stamp = mtime(&path);
+                        (path, stamp)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let file_scheme = std::fs::read_to_string(&scheme_path)
             .ok()
             .map(|s| s.trim().to_owned());
@@ -562,7 +645,19 @@ impl State {
             Some("light") => false,
             _ => cfg.as_ref().is_some_and(config_is_dark),
         };
-        let accent = cfg.as_ref().and_then(|c| c.appearance.accent.clone());
+        let accent = cfg.as_ref().and_then(|c| {
+            if c.appearance.theme_file.is_none() {
+                return c.appearance.accent.clone();
+            }
+            let mut c = c.clone();
+            c.appearance.scheme = if dark {
+                glaze_common::config::ColorScheme::Dark
+            } else {
+                glaze_common::config::ColorScheme::Light
+            };
+            let (tokens, _, _) = glaze_common::config_check::load_tokens(&c);
+            Some(tokens.palette.accent.to_rgb().to_hex())
+        });
         let look = (dark, accent.clone());
         if force || self.config_look.as_ref() != Some(&look) {
             info!(dark, accent = ?accent, "frame scheme from config");
@@ -579,7 +674,7 @@ impl State {
                     _ => base,
                 },
                 reduced: c.appearance.reduced_motion || c.motion.style == MotionStyle::Off,
-                intensity: read_intensity(&cfg_path),
+                intensity: crate::anim::Intensity::parse(&c.motion.intensity).unwrap_or_default(),
                 low_power: self.motion.low_power,
             };
             if motion != self.motion {
@@ -629,7 +724,10 @@ impl State {
             let _ = s.set_nonblocking(true);
             match (&*s).write(payload.as_bytes()) {
                 Ok(n) if n == payload.len() => true,
-                Ok(_) => true, // short write: the next event resyncs anyway
+                Ok(_) => {
+                    info!("control: event subscriber short write; disconnecting");
+                    false
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => true,
                 Err(_) => {
                     info!("control: event subscriber gone");
@@ -801,6 +899,7 @@ impl State {
         self.ipc_new.push(id.clone());
         self.wlr_foreign_toplevel_new(&id);
         self.apply_layout(true);
+        self.restore_window_keyboard_focus();
     }
 
     /// The close animation for a window that is going away, or `None` when
@@ -867,16 +966,6 @@ impl State {
             std::cmp::Ordering::Equal => 0,
         };
         self.last_workspace = ws_now;
-        let mut morph_wanted: Vec<(usize, Rect)> = Vec::new();
-        // Snapshot morphs draw scaled textures (slow on llvmpipe): only when
-        // recent frames are fast and the intensity is normal or high;
-        // otherwise the window glides at its final size.
-        let morph_affordable = !self.motion.low_power
-            && self.frame_ema_ms < 18.0
-            && matches!(
-                self.motion.intensity,
-                crate::anim::Intensity::Normal | crate::anim::Intensity::High
-            );
         let now = self.now();
         let targets = self.wm.targets();
         let focused = self.wm.focused().map(str::to_owned);
@@ -954,14 +1043,6 @@ impl State {
                                 Some(a) => a.sample(now).rect,
                                 None => RectF::from(entry.rest.unwrap_or(rect)),
                             };
-                            let old = entry.rest.unwrap_or(rect);
-                            if (old.w, old.h) != (rect.w, rect.h)
-                                && running.is_none()
-                                && morph_affordable
-                            {
-                                // Size changes: morph a frozen snapshot.
-                                morph_wanted.push((i, old));
-                            }
                             entry.anim = Some(WindowAnim::moving(from, rect, now, &motion));
                         }
                     }
@@ -1010,18 +1091,6 @@ impl State {
                         }
                     }
                 }
-            }
-        }
-
-        // Frozen snapshots for size-changing moves (maximise, snap, tiling,
-        // fullscreen): the old content scales into the new rect instead of
-        // jumping while the client re-renders at its new size.
-        for (i, old) in morph_wanted {
-            let window = self.windows[i].window.clone();
-            let surfaces = self.capture_surfaces(&window);
-            if !surfaces.is_empty() {
-                let e = &mut self.windows[i];
-                e.morph = Some((old, surfaces));
             }
         }
 
@@ -1156,8 +1225,17 @@ impl State {
                 continue;
             };
             let managed = self.wm.get(&id);
+            // Paint at the width the frame is drawn at: around the buffer the
+            // client actually committed (see `render`), else the rest rect.
+            let ins = entry.insets(&self.wm);
+            let actual = entry.window.geometry().size;
+            let width = if actual.w > 0 {
+                actual.w + ins.left + ins.right
+            } else {
+                rest.w
+            };
             let state = TitleState {
-                width: rest.w,
+                width,
                 title: managed.map(|w| w.title.clone()).unwrap_or_default(),
                 focused: focused.as_deref() == Some(id.as_str()),
                 hovered: entry.hovered,
@@ -1183,14 +1261,17 @@ impl State {
                     (0, 5).into(),
                     (canvas.width, (canvas.height - 5).max(0)).into(),
                 );
-                entry.title_buffer = Some(MemoryRenderBuffer::from_slice(
-                    &canvas.data,
-                    smithay::backend::allocator::Fourcc::Argb8888,
-                    (canvas.width, canvas.height),
-                    1,
-                    smithay::utils::Transform::Normal,
-                    Some(vec![opaque]),
-                ));
+                entry.title_buffer = Some(TitleBuffer {
+                    buffer: MemoryRenderBuffer::from_slice(
+                        &canvas.data,
+                        smithay::backend::allocator::Fourcc::Argb8888,
+                        (canvas.width, canvas.height),
+                        1,
+                        smithay::utils::Transform::Normal,
+                        Some(vec![opaque]),
+                    ),
+                    size: (canvas.width, canvas.height),
+                });
                 entry.title_state = Some(state);
                 self.needs_redraw = true;
             }
@@ -1331,8 +1412,8 @@ impl State {
     }
 
     /// Spawn a client inside this compositor.
-    pub fn spawn(&self, command: &str) {
-        let mut cmd = std::process::Command::new("sh");
+    pub fn spawn(&mut self, command: &str) {
+        let mut cmd = Command::new("sh");
         cmd.arg("-c").arg(command);
         cmd.env("WAYLAND_DISPLAY", &self.socket_name);
         match self.xdisplay {
@@ -1350,9 +1431,69 @@ impl State {
             cmd.env(crate::control::SOCKET_ENV, path);
         }
         match cmd.spawn() {
-            Ok(child) => info!(command, pid = child.id(), "spawned client"),
+            Ok(child) => {
+                info!(command, pid = child.id(), "spawned client");
+                self.spawned_clients.push(child);
+            }
             Err(e) => warn!(command, %e, "failed to spawn client"),
         }
+    }
+
+    pub(crate) fn reap_spawned_clients(&mut self) {
+        reap_clients(&mut self.spawned_clients);
+    }
+}
+
+fn reap_clients(clients: &mut Vec<Child>) {
+    clients.retain_mut(|child| match child.try_wait() {
+        Ok(None) => true,
+        Ok(Some(status)) => {
+            debug!(pid = child.id(), %status, "spawned client exited");
+            false
+        }
+        Err(e) => {
+            warn!(pid = child.id(), %e, "failed to wait for spawned client");
+            false
+        }
+    });
+}
+
+#[cfg(test)]
+mod child_tests {
+    use super::*;
+    use std::process::Stdio;
+
+    #[test]
+    fn reaps_exited_clients_without_waiting_for_live_or_untracked_children() {
+        let live = Command::new("sh")
+            .args(["-c", "read -r line"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let live_pid = live.id();
+        let exited = Command::new("sh").args(["-c", "exit 3"]).spawn().unwrap();
+        let exited_pid = libc::pid_t::try_from(exited.id()).unwrap();
+        let mut unrelated = Command::new("sh").args(["-c", "exit 7"]).spawn().unwrap();
+        let mut clients = vec![live, exited];
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while clients.len() == 2 && Instant::now() < deadline {
+            reap_clients(&mut clients);
+            if clients.len() == 2 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let remaining: Vec<_> = clients.iter().map(Child::id).collect();
+        // SAFETY: Wait for this specific PID and discard its status.
+        let waited = unsafe { libc::waitpid(exited_pid, std::ptr::null_mut(), libc::WNOHANG) };
+        let wait_error = std::io::Error::last_os_error();
+        for mut client in clients {
+            drop(client.stdin.take());
+            client.wait().unwrap();
+        }
+        assert_eq!(remaining, [live_pid]);
+        assert_eq!(waited, -1);
+        assert_eq!(wait_error.raw_os_error(), Some(libc::ECHILD));
+        assert_eq!(unrelated.wait().unwrap().code(), Some(7));
     }
 }
 
@@ -1368,19 +1509,45 @@ fn set_state(
     }
 }
 
-/// `[motion] intensity = "off" | "low" | "normal" | "high"` (raw TOML read,
-/// so the shared config schema does not need to know the key yet).
-fn read_intensity(path: &std::path::Path) -> crate::anim::Intensity {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| t.parse::<toml::Table>().ok())
-        .and_then(|t| {
-            t.get("motion")?
-                .get("intensity")?
-                .as_str()
-                .and_then(crate::anim::Intensity::parse)
-        })
-        .unwrap_or_default()
+fn configure_keyboard(
+    keymaps: &[Keymap; 2],
+    applied: Option<&Keymap>,
+    mut apply: impl FnMut(XkbConfig<'_>) -> Result<(), smithay::input::keyboard::Error>,
+) -> std::io::Result<Keymap> {
+    let [requested, system] = keymaps;
+    let english = Keymap::english_us();
+    let candidates = [
+        Some(requested),
+        (system != requested).then_some(system),
+        (&english != system && &english != requested).then_some(&english),
+    ];
+    for keymap in candidates.into_iter().flatten() {
+        if applied == Some(keymap) {
+            return Ok(keymap.clone());
+        }
+        if keymap.names_are_valid() {
+            match apply(xkb_config(keymap)) {
+                Ok(()) => {
+                    info!(layout = %keymap.layout, variant = %keymap.variant, "keyboard layout applied");
+                    return Ok(keymap.clone());
+                }
+                Err(error) => warn!(layout = %keymap.layout, %error, "keyboard layout rejected"),
+            }
+        } else {
+            warn!("keyboard layout contains an invalid character");
+        }
+    }
+    Err(std::io::Error::other("no usable keyboard layout"))
+}
+
+fn xkb_config(keymap: &Keymap) -> XkbConfig<'_> {
+    XkbConfig {
+        rules: &keymap.rules,
+        model: &keymap.model,
+        layout: &keymap.layout,
+        variant: &keymap.variant,
+        options: Some(keymap.options.clone()),
+    }
 }
 
 /// Effective scheme from `[appearance]`: `scheme_mode = "auto"` is light
@@ -1452,7 +1619,17 @@ smithay::delegate_compositor!(State);
 smithay::delegate_shm!(State);
 smithay::delegate_output!(State);
 smithay::delegate_seat!(State);
-smithay::delegate_data_device!(State);
+// `delegate_data_device!` minus `wl_data_device`, which goes through
+// `handlers::seat` first (drags from inside a grabbing popup).
+smithay::reexports::wayland_server::delegate_global_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()
+] => smithay::wayland::selection::data_device::DataDeviceState);
+smithay::reexports::wayland_server::delegate_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()
+] => smithay::wayland::selection::data_device::DataDeviceState);
+smithay::reexports::wayland_server::delegate_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource: smithay::wayland::selection::data_device::DataSourceUserData
+] => smithay::wayland::selection::data_device::DataDeviceState);
 smithay::delegate_primary_selection!(State);
 smithay::delegate_xdg_shell!(State);
 smithay::delegate_xdg_decoration!(State);

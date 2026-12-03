@@ -11,3 +11,5 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 if [ -f /usr/share/taoci/glaze-session.tar.gz ]; then
   tar -xzf /usr/share/taoci/glaze-session.tar.gz -C /usr/local
 fi
+# Window buttons default (usr/share/glib-2.0/schemas/90_taoci.gschema.override)
+glib-compile-schemas /usr/share/glib-2.0/schemas

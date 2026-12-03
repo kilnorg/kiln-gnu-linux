@@ -1,14 +1,15 @@
-//! Click catcher: lets a Start menu animate its close on an outside click.
+//! Click catcher: an outside click on an open shell menu only closes it.
 //!
-//! An autohide popover is dismissed by the compositor (`xdg_popup.popup_done`)
-//! the instant the user clicks another client, so there is no frame left to
-//! animate. While a menu is open the shell maps one transparent layer-shell
+//! While a menu is open the shell maps one near-transparent layer-shell
 //! surface over the work area (exclusive zone 0: it stops at the taskbar).
-//! It belongs to the shell itself, so the popup grab is not broken by a
-//! click on it; the click lands here instead and runs the menu's own
-//! animated close (fade + slide, instant under reduced motion). Clicks on
-//! the taskbar still reach the taskbar. Between menus the layer stays mapped
-//! with an empty input region.
+//! It belongs to the shell, so a click on it does not reach the window
+//! underneath. GTK sees a press on another of its own surfaces while an
+//! autohide popover holds the grab, hides the popover and consumes the press
+//! (`check_autohide` in GDK), so `ON_CLICK` rarely runs; the compositor
+//! animates the close from the popup's last frame (`State::ghost_popup`).
+//! Clicks on the taskbar still reach the taskbar. Between menus the layer
+//! stays mapped with an empty input region, and the compositor never draws
+//! it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -47,8 +48,13 @@ fn window() -> Option<gtk4::Window> {
         area.set_vexpand(true);
         w.set_child(Some(&area));
         let css = gtk4::CssProvider::new();
+        // GTK draws nothing for a fully transparent window, so its surface
+        // never gets a buffer and is never mapped. 1/255 alpha is the least
+        // that still renders; it is invisible on screen.
         css.load_from_string(
-            "window.glaze-click-catcher, window.glaze-click-catcher > * \
+            "window.glaze-click-catcher { background: none; \
+               background-color: rgba(0,0,0,0.005); box-shadow: none; } \
+             window.glaze-click-catcher > * \
              { background: none; background-color: transparent; box-shadow: none; }",
         );
         gtk4::style_context_add_provider_for_display(
@@ -107,6 +113,24 @@ pub fn guard(pop: &gtk4::Popover, close: Rc<dyn Fn()>) {
         }
     });
     *handler.borrow_mut() = Some(id);
+    // Hidden without `closed` (e.g. its parent was destroyed): same release.
+    let close2 = ON_CLICK.with(|o| o.borrow().clone());
+    let unmap_handler: Rc<RefCell<Option<gtk4::glib::SignalHandlerId>>> =
+        Rc::new(RefCell::new(None));
+    let u2 = unmap_handler.clone();
+    let uid = pop.connect_unmap(move |p| {
+        let owns = ON_CLICK.with(|o| match (o.borrow().as_ref(), close2.as_ref()) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        });
+        if owns {
+            release();
+        }
+        if let Some(id) = u2.borrow_mut().take() {
+            p.disconnect(id);
+        }
+    });
+    *unmap_handler.borrow_mut() = Some(uid);
 }
 
 /// Disable the catcher when a menu closes or the shell rebuilds its panels.

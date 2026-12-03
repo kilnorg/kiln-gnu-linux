@@ -26,6 +26,42 @@ pub fn default_socket_path() -> PathBuf {
         .join(SOCKET_NAME)
 }
 
+/// A display mode for `set-output` (refresh in Hz; 0 = the highest).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ModeMsg {
+    pub width: i32,
+    pub height: i32,
+    #[serde(default)]
+    pub refresh: f64,
+}
+
+/// Output settings from Settings > Displays; absent fields stay as they are.
+/// Also the per-output record saved in `outputs.json`.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OutputSetting {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ModeMsg>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// `normal`, `90`, `180`, `270`, `flipped`, `flipped-90`, ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<(i32, i32)>,
+}
+
+impl OutputSetting {
+    /// `other` on top of `self`.
+    pub fn merged(&self, other: &OutputSetting) -> OutputSetting {
+        OutputSetting {
+            mode: other.mode.or(self.mode),
+            scale: other.scale.or(self.scale),
+            transform: other.transform.clone().or_else(|| self.transform.clone()),
+            position: other.position.or(self.position),
+        }
+    }
+}
+
 /// What the control socket can ask of the running compositor.
 pub trait ControlTarget {
     fn windows(&self) -> Vec<WindowInfo>;
@@ -75,6 +111,21 @@ pub trait ControlTarget {
     fn set_minimize_rects(&mut self, _namespace: &str, _rects: &[RectMsg]) -> bool {
         false
     }
+    /// Outputs in `wlr-randr --json` shape.
+    fn outputs(&self) -> serde_json::Value {
+        serde_json::json!([])
+    }
+    fn set_output(
+        &mut self,
+        _name: &str,
+        _setting: &OutputSetting,
+        _save: bool,
+    ) -> Result<(), String> {
+        Err("this backend cannot change outputs".into())
+    }
+    fn test_input(&mut self, _ev: &TestInput) -> Result<serde_json::Value, String> {
+        Err("test input is not available".into())
+    }
 }
 
 /// Glaze-shell requests beyond `glaze_common::ipc` (same framing, same
@@ -117,15 +168,49 @@ pub enum ExtRequest {
     Exit,
     /// Start the screen locker (the shell's Lock).
     Lock,
+    /// Outputs with their modes, scale, rotation and position.
+    GetOutputs,
+    /// Change one output (Settings > Displays).
+    SetOutput {
+        name: String,
+        #[serde(flatten)]
+        setting: OutputSetting,
+        /// Remember it for the next session. Settings applies with `false`
+        /// and sends the same change with `true` once the user keeps it.
+        #[serde(default)]
+        save: bool,
+    },
     /// Task-button rectangles relative to the layer surface `namespace`.
     SetMinimizeRects {
         #[serde(default)]
         namespace: Option<String>,
         rects: Vec<RectMsg>,
     },
+    /// Synthetic input for automated testing. Refused unless the file
+    /// `test-input` exists in Glaze's config dir, and always while locked.
+    TestInput(TestInput),
     /// Turn this connection into an event stream (`{"kind":"event",...}`
     /// lines on every window/workspace/layout change).
     Subscribe,
+}
+
+/// One synthetic input event (`test-input`).
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct TestInput {
+    /// `probe` (what is under x, y), `motion` (x, y in layout coordinates), `button` (evdev `code`,
+    /// default BTN_LEFT), `key` (evdev `code`) or `scroll` (`dy` steps).
+    pub action: String,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default)]
+    pub code: Option<u32>,
+    #[serde(default)]
+    pub pressed: bool,
+    #[serde(default)]
+    pub dy: f64,
 }
 
 /// One task-button rectangle.
@@ -202,6 +287,23 @@ pub fn handle_ext_line(target: &mut dyn ControlTarget, line: &str) -> Option<Ext
                 "fullscreen": fullscreen, "minimized": minimized
             }),
             None => ok_or_missing(false, &id),
+        }),
+        ExtRequest::GetOutputs => {
+            ExtReply::Json(serde_json::json!({"kind": "outputs", "outputs": target.outputs()}))
+        }
+        ExtRequest::SetOutput {
+            name,
+            setting,
+            save,
+        } => ExtReply::Json(match target.set_output(&name, &setting, save) {
+            Ok(()) => serde_json::json!({"kind": "ok"}),
+            Err(e) => {
+                serde_json::json!({"kind": "error", "code": "invalid-request", "message": e})
+            }
+        }),
+        ExtRequest::TestInput(ev) => ExtReply::Json(match target.test_input(&ev) {
+            Ok(v) => serde_json::json!({"kind": "ok", "info": v}),
+            Err(e) => serde_json::json!({"kind": "error", "code": "invalid-request", "message": e}),
         }),
         ExtRequest::GetLayout { workspace } => {
             let mode = target.layout_mode(workspace);
@@ -376,6 +478,45 @@ mod tests {
         assert!(handle(&mut m, &Request::ActivateWindow { id: "nope".into() }).is_error());
         assert!(handle(&mut m, &Request::ListApps).is_error());
         let _ = Applied::Relayout;
+    }
+
+    #[test]
+    fn set_output_parses_partial_settings() {
+        let r: ExtRequest = serde_json::from_str(
+            r#"{"kind":"set-output","name":"HDMI-A-3","mode":{"width":2560,"height":1440,"refresh":59.951},"position":[0,0]}"#,
+        )
+        .unwrap();
+        let ExtRequest::SetOutput {
+            name,
+            setting,
+            save,
+        } = r
+        else {
+            panic!("wrong variant");
+        };
+        assert_eq!(name, "HDMI-A-3");
+        assert!(!save, "applied changes are not remembered until kept");
+        assert_eq!(
+            setting.mode.map(|m| (m.width, m.height)),
+            Some((2560, 1440))
+        );
+        assert_eq!(setting.position, Some((0, 0)));
+        assert_eq!(setting.scale, None);
+        assert!(matches!(
+            serde_json::from_str::<ExtRequest>(r#"{"kind":"get-outputs"}"#),
+            Ok(ExtRequest::GetOutputs)
+        ));
+        // Saved settings layer: newer fields win, older ones stay.
+        let old = OutputSetting {
+            scale: Some(1.5),
+            transform: Some("90".into()),
+            ..Default::default()
+        };
+        let m = old.merged(&OutputSetting {
+            scale: Some(1.0),
+            ..Default::default()
+        });
+        assert_eq!((m.scale, m.transform.as_deref()), (Some(1.0), Some("90")));
     }
 
     #[test]

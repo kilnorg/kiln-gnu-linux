@@ -16,6 +16,7 @@ pub enum Glyph {
     Terminal,
     Globe,
     Window,
+    TaskView,
     Float,
     Tile,
     Wifi,
@@ -135,6 +136,12 @@ fn draw(
             rr(cr, 3.0, 4.0, 14.0, 12.0, 1.8);
             cr.move_to(3.0, 7.5);
             cr.line_to(17.0, 7.5);
+        }
+        Glyph::TaskView => {
+            rr(cr, 3.0, 4.0, 6.0, 6.0, 1.0);
+            rr(cr, 11.0, 4.0, 6.0, 6.0, 1.0);
+            cr.move_to(4.0, 14.5);
+            cr.line_to(16.0, 14.5);
         }
         Glyph::Float => {
             cr.rectangle(4.0, 5.0, 9.0, 7.0);

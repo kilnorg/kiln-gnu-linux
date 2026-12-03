@@ -310,7 +310,9 @@ pub fn run_headless(o: &Options) -> ExitCode {
 
 /// After a scheme change, switch GTK/Qt/portal apps like the window does.
 fn sync_other_apps(s: &Store, key: &str) {
-    if !(key.starts_with("appearance.scheme") || key == "appearance.amoled") || crate::colourscheme::tool().is_none() {
+    if !(key.starts_with("appearance.scheme") || key == "appearance.amoled")
+        || crate::colourscheme::tool().is_none()
+    {
         return;
     }
     let cfg = s.config();
@@ -366,7 +368,8 @@ pub fn import_theme(
     s: &mut Store,
     path: &std::path::Path,
 ) -> Result<(String, PathBuf, Vec<glaze_design::Issue>), String> {
-    let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let src = glaze_common::config_check::read_theme_path(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let stem = path
         .file_stem()
         .map(|x| x.to_string_lossy().to_string())
@@ -380,23 +383,30 @@ pub fn import_theme(
             .unwrap_or_else(|| "not a TOML file".into());
         return Err(format!("{} is not a theme file: {why}", path.display()));
     }
+    let dest = install_theme(s, &src, &checked)?;
+    Ok((checked.name, dest, checked.issues))
+}
+
+pub(crate) fn install_theme(
+    s: &mut Store,
+    src: &str,
+    checked: &themeio::Checked,
+) -> Result<PathBuf, String> {
     let dir = themeio::user_theme_dir();
-    let dest = themeio::destination(&dir, &checked.name, &src);
-    crate::store::atomic_write(&dest, &src).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let dest = themeio::destination(&dir, &checked.name, src);
+    crate::store::atomic_write(&dest, src).map_err(|e| format!("{}: {e}", dest.display()))?;
     let spec = dest
         .file_stem()
         .map(|x| x.to_string_lossy().to_string())
         .unwrap_or_default();
-    s.apply(
-        vec![crate::store::Change::Set(
-            crate::store::Doc::Main,
-            "appearance.theme_file".into(),
-            spec.into(),
-        )],
-        &format!("Import theme \"{}\"", checked.name),
-        true,
-    )?;
-    Ok((checked.name, dest, checked.issues))
+    let mut changes = vec![crate::store::Change::Set(
+        crate::store::Doc::Main,
+        "appearance.theme_file".into(),
+        spec.into(),
+    )];
+    themeio::clear_colour_overrides(&mut changes);
+    s.apply(changes, &format!("Import theme \"{}\"", checked.name), true)?;
+    Ok(dest)
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ name = "glaze-settings"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.92"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 authors = ["Glaze contributors"]
 repository = "https://example.invalid/glaze"
 description = "Glaze settings application: native GTK4 control panel bound to the live Glaze configuration"
@@ -34,8 +34,9 @@ toml = "0.8"
 toml_edit = "0.22"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+glaze-common = { path = "../../crates/glaze-common", features = ["keyboard-validation"] }
 # gtk4 0.11.5 (MSRV 1.92) depends on glib 0.22. `v4_14` raises the runtime
-# floor to GTK 4.14 (Taoci/Debian 13 ships 4.18): FileDialog, ColorDialogButton,
+# floor to GTK 4.14 (Taoci on Debian testing ships newer): FileDialog, ColorDialogButton,
 # AlertDialog and CssProvider::load_from_string.
 gtk4 = { version = "0.11", features = ["v4_14"] }
 

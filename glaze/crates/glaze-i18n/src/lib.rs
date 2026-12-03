@@ -17,7 +17,7 @@
 //! use glaze_i18n::{tr, Keys};
 //!
 //! glaze_i18n::install_from_env();
-//! let label = tr(Keys::START); // "Start" in English, localised otherwise
+//! let label = tr(Keys::START); // "Launcher" in English, localised otherwise
 //! assert!(!label.is_empty());
 //! ```
 

@@ -78,7 +78,7 @@ pub fn css(t: &ThemeTokens, s: &StyleInputs) -> String {
     let paper = |surface: &str| -> String {
         match (&s.texture_url, effects) {
             (Some(url), true) if s.texture_intensity > 0.0 => {
-                let veil = (1.0 - s.texture_intensity.clamp(0.0, 1.0)).max(0.0);
+                let veil = 1.0 - 0.5 * s.texture_intensity.clamp(0.0, 1.0);
                 format!(
                     "background-image: linear-gradient(alpha(@glaze_{surface}, {veil:.2}), alpha(@glaze_{surface}, {veil:.2})), url(\"{url}\"); background-repeat: repeat;"
                 )
@@ -119,9 +119,8 @@ headerbar.fs-headerbar {{
   padding: 0 6px;
 }}
 headerbar.fs-headerbar:backdrop {{ background-color: @glaze_panel; }}
-.fs-app-title {{ font-family: {display}; font-weight: 700; font-size: {ts:.2}pt; }}
+.fs-app-title {{ font-family: {ui}; font-weight: 500; font-size: {fs:.2}pt; }}
 headerbar.fs-headerbar .fs-wincontrols {{ margin-left: 8px; }}
-.fs-app-sub {{ color: @glaze_text_secondary; font-size: {small:.2}pt; }}
 headerbar.fs-headerbar windowcontrols button, headerbar.fs-headerbar button.fs-wincontrol {{
   min-width: 26px; min-height: 26px; padding: 0; margin: 0 1px;
   border: none; background: none; box-shadow: none; border-radius: {r}px; color: @glaze_ink;
@@ -136,8 +135,8 @@ headerbar.fs-headerbar windowcontrols button.close:hover, headerbar.fs-headerbar
   border-right: {sw} solid @glaze_border;
 }}
 .fs-sidebar-heading {{
-  color: @glaze_text_secondary; font-size: {small:.2}pt; font-weight: 600;
-  letter-spacing: 1px; margin: 14px 14px 4px 16px;
+  color: @glaze_text_secondary; font-size: {small:.2}pt; font-weight: 500;
+  margin: 14px 14px 4px 16px;
 }}
 list.fs-nav {{ background: none; }}
 list.fs-nav > row.fs-nav-heading {{ min-height: 0; background: none; box-shadow: none; }}
@@ -158,7 +157,6 @@ list.fs-nav > row.fs-dim {{ opacity: 0.45; }}
   background-color: @glaze_accent_soft; color: @glaze_accent_soft_text; border-radius: 8px;
   padding: 0 6px; font-size: {small:.2}pt; font-weight: 600;
 }}
-.fs-sidebar-foot {{ color: @glaze_text_secondary; font-size: {small:.2}pt; margin: 8px 16px 12px 16px; }}
 
 /* Search */
 .fs-search {{
@@ -171,25 +169,27 @@ list.fs-nav > row.fs-dim {{ opacity: 0.45; }}
 .fs-search image {{ color: @glaze_text_secondary; }}
 
 /* Pages */
-.fs-page {{ margin: 22px 32px 40px 32px; }}
-.fs-page-title {{ font-family: {display}; font-weight: 700; font-size: {pt:.2}pt; letter-spacing: -0.01em; }}
-.fs-page-blurb {{ color: @glaze_text_secondary; margin-bottom: 6px; }}
+.fs-page {{ margin: 22px 24px 32px; }}
+.fs-desktop-preview {{
+  border: {swc} solid @glaze_border; border-radius: {cr}px;
+}}
+.fs-page-title {{ font-family: {display}; font-weight: 400; font-size: {pt:.2}pt; }}
 .fs-card {{
   background-color: @glaze_surface_raised;
-  {paper_card}
   border: {sw} solid @glaze_border;
   border-radius: {cr}px;
-  box-shadow: {shadow};
 }}
 .fs-card-head {{ padding: 12px 16px 8px 16px; }}
-.fs-card-title {{ font-family: {display}; font-weight: 700; font-size: {ct:.2}pt; }}
+.fs-card-title {{ font-family: {ui}; font-weight: 500; font-size: {ct:.2}pt; }}
 .fs-card-note {{ color: @glaze_text_secondary; font-size: {small:.2}pt; }}
+.fs-advanced > title {{ padding: 6px 4px; color: @glaze_text_secondary; font-family: {display}; font-weight: 400; font-size: {ct:.2}pt; }}
+.fs-advanced > title:hover {{ color: @glaze_text_primary; }}
 .fs-sep {{ background-color: alpha(@glaze_border, 0.7); min-height: {sw}; margin: 0 16px; }}
 .fs-row {{ padding: 9px 16px; min-height: 30px; transition: background-color {menu}ms {ease}; border-radius: {cr}px; }}
 .fs-row.fs-flash {{ background-color: @glaze_accent_soft; }}
 .fs-row-title {{ color: @glaze_text_primary; }}
 .fs-row-sub {{ color: @glaze_text_secondary; font-size: {small:.2}pt; }}
-.fs-row:disabled .fs-row-title, .fs-row.fs-off .fs-row-title {{ color: @glaze_text_secondary; }}
+.fs-row:disabled .fs-row-title {{ color: @glaze_text_secondary; }}
 .fs-error {{ color: @glaze_danger; font-size: {small:.2}pt; }}
 .fs-warn {{ color: @glaze_warning; font-size: {small:.2}pt; }}
 .fs-ok {{ color: @glaze_success; font-size: {small:.2}pt; }}
@@ -197,13 +197,11 @@ list.fs-nav > row.fs-dim {{ opacity: 0.45; }}
   background-color: @glaze_surface_sunken; color: @glaze_text_secondary; border: {sw} solid @glaze_border;
   border-radius: 8px; padding: 0 6px; font-size: {tiny:.2}pt;
 }}
-.fs-badge.fs-later {{ background-color: @glaze_accent_soft; color: @glaze_accent_soft_text; border-color: transparent; }}
 .fs-value {{ color: @glaze_text_secondary; font-feature-settings: "tnum"; min-width: 44px; }}
 .fs-keycap {{
   background-color: @glaze_surface; border: {sw} solid @glaze_border; border-radius: {rs}px;
   box-shadow: 0 1px 0 0 @glaze_border; padding: 1px 6px; font-size: {small:.2}pt; font-weight: 600;
 }}
-.fs-keycap.fs-disabled-key {{ color: @glaze_text_secondary; font-weight: 400; box-shadow: none; }}
 .fs-mono {{ font-family: {mono}; font-size: {small:.2}pt; color: @glaze_text_secondary; }}
 .fs-empty {{ padding: 26px 24px; }}
 .fs-empty-title {{ font-family: {display}; font-weight: 700; font-size: {ct:.2}pt; }}
@@ -242,6 +240,14 @@ window.fs-dialog button, headerbar.fs-headerbar button.fs-btn {{
 .fs-page button:active, window.fs-dialog button:active, headerbar.fs-headerbar button.fs-btn:active,
 .fs-page button:checked {{ background-color: @glaze_surface_sunken; box-shadow: {sunken}; }}
 .fs-page button:disabled, headerbar.fs-headerbar button.fs-btn:disabled, window.fs-dialog button:disabled {{ opacity: 0.45; box-shadow: none; }}
+.fs-page button.fs-theme-option {{ min-height: 34px; }}
+.fs-page button.fs-theme-option.fs-selected:not(.fs-link) {{
+  background-color: @glaze_accent_soft; color: @glaze_accent_soft_text;
+  border-color: @glaze_focus; box-shadow: none;
+}}
+.fs-page .fs-card .fs-row .fs-colour-picker button {{
+  border: {swc} solid mix(@glaze_border, @glaze_ink, 0.48);
+}}
 headerbar.fs-headerbar button.fs-btn {{ background-color: transparent; border-color: transparent; box-shadow: none; padding: 0 9px; }}
 headerbar.fs-headerbar button.fs-btn:hover {{ background-color: @glaze_surface_sunken; border-color: @glaze_border; }}
 button.fs-primary, .fs-page button.fs-primary, window.fs-dialog button.fs-primary {{
@@ -277,7 +283,7 @@ button.fs-link:hover label {{ text-decoration: underline; }}
 
 /* Switch: paper track, terracotta when on, the knob slides. */
 switch {{
-  background-color: @glaze_surface_sunken; border: {sw} solid @glaze_border; border-radius: 11px;
+  background-color: @glaze_surface_sunken; border: {swc} solid mix(@glaze_border, @glaze_ink, 0.35); border-radius: 11px;
   min-width: 38px; min-height: 20px; padding: 0; box-shadow: {sunken}; color: transparent;
   transition: background-color {menu}ms {ease}, border-color {menu}ms {ease};
 }}
@@ -324,6 +330,11 @@ spinbutton > text {{ padding: 0 6px; min-width: 40px; }}
 }}
 .fs-page spinbutton > button:hover {{ background-color: @glaze_surface_sunken; }}
 dropdown > button {{ min-width: 160px; }}
+.fs-page dropdown.fs-keyboard-layout > button:not(:disabled):not(:focus-visible),
+entry.fs-keyboard-test:not(:focus-within) {{ border-color: @glaze_text_secondary; }}
+dropdown.fs-keyboard-layout popover label, dropdown.fs-keyboard-layout popover entry {{
+  font-family: {ui}; font-size: {fs:.2}pt;
+}}
 dropdown > button > box > stack > row.activatable {{ background: none; }}
 popover.menu > contents, dropdown popover > contents, popover.background > contents {{
   background-color: @glaze_surface_raised; border: {sw} solid @glaze_border; border-radius: {cr}px;
@@ -348,7 +359,7 @@ button.fs-tile {{
   transition: border-color {micro}ms {ease}, background-color {micro}ms {ease}, box-shadow {micro}ms {ease};
 }}
 button.fs-tile:hover {{ border-color: shade(@glaze_border, 0.85); background-color: @glaze_surface_sunken; }}
-button.fs-tile.fs-selected {{ border-color: @glaze_accent; box-shadow: 0 0 0 1px @glaze_accent; }}
+button.fs-tile.fs-selected {{ border-color: @glaze_focus; box-shadow: 0 0 0 1px @glaze_focus; }}
 button.fs-tile picture, button.fs-tile .fs-thumb {{ border-radius: {rs}px; }}
 flowbox.fs-tiles > flowboxchild {{ padding: 4px; border-radius: {cr}px; }}
 flowbox.fs-tiles > flowboxchild:selected {{ background: none; }}
@@ -360,6 +371,14 @@ button.fs-swatch {{
 }}
 button.fs-swatch.fs-selected {{ box-shadow: 0 0 0 2px @glaze_surface_raised, 0 0 0 3px @glaze_ink; }}
 .fs-thumb-frame {{ border: {sw} solid @glaze_border; border-radius: {rs}px; background-color: @glaze_surface_sunken; }}
+/* Login screen: a distribution greeter without a background is black. */
+.fs-thumb-frame.fs-thumb-black {{ background-color: rgb(0,0,0); }}
+/* Miniature of LightDM GTK greeter's default look: dark top bar, white box. */
+.fs-greeter-bar {{ background-color: rgb(46,46,46); min-height: 4px; }}
+.fs-greeter-box {{ background-color: rgb(255,255,255); border-radius: 2px; padding: 5px 6px; }}
+.fs-greeter-avatar {{ background-color: rgb(223,230,240); border-radius: 999px; min-width: 12px; min-height: 12px; }}
+.fs-greeter-field {{ border: 1px solid rgb(53,132,228); border-radius: 1px; min-width: 26px; min-height: 4px; }}
+.fs-greeter-user {{ background-color: rgb(236,236,236); border-radius: 1px; min-width: 26px; min-height: 4px; }}
 
 /* Scrollbars: thin ink rails */
 scrollbar {{ background: none; border: none; }}
@@ -369,11 +388,6 @@ scrollbar slider:hover {{ background-color: alpha(@glaze_ink, 0.45); }}
 /* Dialogs */
 window.fs-dialog .fs-dialog-title {{ font-family: {display}; font-weight: 700; font-size: {ct:.2}pt; }}
 window.fs-dialog .fs-dialog-card {{ padding: 18px 20px 14px 20px; }}
-.fs-capture {{
-  background-color: @glaze_surface_sunken; border: {sw} dashed @glaze_border; border-radius: {cr}px;
-  padding: 14px; min-height: 40px;
-}}
-.fs-capture.fs-armed {{ border-color: @glaze_accent; }}
 .fs-preview-box {{ border: {sw} solid @glaze_border; border-radius: {rs}px; background-color: @glaze_surface_sunken; }}
 /* GTK4 sets :focus-visible on every ancestor of the focus widget, so ring
    only the focused widget itself; entries show focus with their border. */
@@ -382,8 +396,6 @@ window.fs-dialog .fs-dialog-card {{ padding: 18px 20px 14px 20px; }}
 text:focus:focus-visible, entry *:focus:focus-visible, spinbutton *:focus:focus-visible {{ outline: none; }}
 "#,
         paper_panel = paper("panel"),
-        paper_card = paper("surface_raised"),
-        ts = ty.clock_size_pt + 2.0,
         pt = ty.clock_size_pt + 9.0,
         ct = ty.clock_size_pt + 2.25,
         tiny = (small - 0.5).max(6.5),

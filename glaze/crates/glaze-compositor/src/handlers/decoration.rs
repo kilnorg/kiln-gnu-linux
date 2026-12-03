@@ -37,7 +37,7 @@ impl XdgDecorationHandler for State {
         // gets them (it draws its own title bar).
         if mode == Mode::ClientSide {
             if let Some(i) = self.entry_for_surface(toplevel.wl_surface()) {
-                self.windows[i].csd_requests += 1;
+                self.windows[i].csd_requests = self.windows[i].csd_requests.saturating_add(1);
                 if self.windows[i].csd_requests >= 2 {
                     info!("client insists on client-side decorations; honouring it");
                     toplevel.with_pending_state(|s| s.decoration_mode = Some(Mode::ClientSide));
@@ -103,7 +103,7 @@ impl KdeDecorationHandler for State {
         let mut honour_client = false;
         if let WEnum::Value(KdeMode::Client) = mode {
             if let Some(i) = self.entry_for_surface(surface) {
-                self.windows[i].csd_requests += 1;
+                self.windows[i].csd_requests = self.windows[i].csd_requests.saturating_add(1);
                 honour_client = self.windows[i].csd_requests >= 2;
             }
         }

@@ -306,6 +306,8 @@ impl Keymap {
 
         let mut keymap = Keymap::new();
         bind(&mut keymap, "super+shift+q", WmAction::CloseWindow);
+        // Windows users close with Alt+F4.
+        bind(&mut keymap, "alt+f4", WmAction::CloseWindow);
         bind(&mut keymap, "super+up", WmAction::ToggleMaximize);
         bind(
             &mut keymap,

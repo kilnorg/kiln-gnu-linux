@@ -8,16 +8,11 @@ use glaze_common::config::{MenuAnchor, MenuStyle};
 
 use crate::catalog::Page;
 use crate::desktop_apps::{self, App as DesktopApp};
-use crate::store::Doc;
+use crate::store::{value_of, Doc};
 use crate::ui::widgets::{self, Card, OrderItem, PageBuilder};
 use crate::ui::App;
 
-fn int(
-    a: &App,
-    path: &'static str,
-    label: &'static str,
-) -> impl Fn(&App, i64) -> Result<(), String> {
-    let _ = a;
+fn int(path: &'static str, label: &'static str) -> impl Fn(&App, i64) -> Result<(), String> {
     move |a, v| a.set(Doc::Main, path, toml::Value::Integer(v), label)
 }
 
@@ -26,49 +21,64 @@ pub fn build(app: &App) -> gtk::Widget {
     let l = &cfg.launcher;
     let page = PageBuilder::new(app, Page::StartMenu);
 
-    let style = Card::new("Style", None);
-    style.add(
-        &widgets::enum_choice(
-            app,
-            "launcher.style",
-            Doc::Main,
-            "launcher.style",
-            &[
-                (MenuStyle::Classic, "Classic cascading"),
-                (MenuStyle::Grid, "Compact grid"),
-            ],
-            l.style,
-            Some("Classic keeps the Windows 2000 structure: brand strip and cascading categories."),
-        )
-        .root,
+    let style = Card::new("Layout", None);
+    let advanced = widgets::Advanced::new(app, Page::StartMenu);
+    let layouts = [
+        (MenuStyle::TwoPane, "Apps and tiles"),
+        (MenuStyle::Classic, "Classic menu"),
+        (MenuStyle::Grid, "Compact grid"),
+    ];
+    let selected = layouts
+        .iter()
+        .position(|(mode, _)| *mode == l.style)
+        .unwrap_or(0);
+    let (row, _) = widgets::dropdown(
+        app,
+        "launcher.style",
+        &layouts.map(|(_, label)| label.to_string()),
+        selected,
+        None,
+        false,
+        move |a, i| {
+            a.set(
+                Doc::Main,
+                "launcher.style",
+                value_of(&layouts[i].0),
+                "Menu style",
+            )
+        },
     );
-    style.add(
+    style.add(&row.root);
+    page.add(&style.frame);
+
+    let classic = Card::new("Classic menu", None);
+    classic.add(
         &widgets::switch(
             app,
             "launcher.show_strip",
             Doc::Main,
             "launcher.show_strip",
             l.show_strip,
-            Some("The vertical Taoci strip on the left of the classic menu."),
+            Some("Show the distribution name along the left edge."),
         )
         .root,
     );
-    style.add(
+    classic.add(
         &widgets::spin(
             app,
             "launcher.icon_size",
             16.0,
             32.0,
             l.icon_size as f64,
-            Some("Classic menu item icons, in pixels."),
-            int(app, "launcher.icon_size", "Menu icon size"),
+            None,
+            int("launcher.icon_size", "Menu icon size"),
         )
         .0
         .root,
     );
-    page.add(&style.frame);
+    advanced.add(&classic.frame);
 
-    let place = Card::new("Placement", None);
+    let place = Card::new("Compact grid", None);
     place.add(
         &widgets::enum_choice(
             app,
@@ -91,8 +101,8 @@ pub fn build(app: &App) -> gtk::Widget {
             320.0,
             900.0,
             l.width as f64,
-            Some("320 to 900 px."),
-            int(app, "launcher.width", "Menu width"),
+            None,
+            int("launcher.width", "Menu width"),
         )
         .0
         .root,
@@ -104,16 +114,14 @@ pub fn build(app: &App) -> gtk::Widget {
             360.0,
             1000.0,
             l.height as f64,
-            Some("360 to 1000 px."),
-            int(app, "launcher.height", "Menu height"),
+            None,
+            int("launcher.height", "Menu height"),
         )
         .0
         .root,
     );
-    page.add(&place.frame);
-
-    let content = Card::new("Content", None);
-    content.add(
+    let search = Card::new("Search", None);
+    place.add(
         &widgets::switch(
             app,
             "launcher.show_recent",
@@ -124,7 +132,7 @@ pub fn build(app: &App) -> gtk::Widget {
         )
         .root,
     );
-    content.add(
+    search.add(
         &widgets::spin(
             app,
             "launcher.search_limit",
@@ -132,12 +140,12 @@ pub fn build(app: &App) -> gtk::Widget {
             50.0,
             l.search_limit as f64,
             Some("How many matches a search shows."),
-            int(app, "launcher.search_limit", "Search results"),
+            int("launcher.search_limit", "Search results"),
         )
         .0
         .root,
     );
-    content.add(
+    place.add(
         &widgets::switch(
             app,
             "launcher.show_power",
@@ -148,18 +156,18 @@ pub fn build(app: &App) -> gtk::Widget {
         )
         .root,
     );
-    page.add(&content.frame);
+    advanced.add(&search.frame);
 
     // Pinned apps ------------------------------------------------------------
-    let pins = Card::new(
-        "Pinned apps",
-        Some(if l.pinned.is_empty() && cfg.panel.default_pins {
-            "Nothing pinned yet: the taskbar suggests a file manager, terminal and browser."
-        } else {
-            "Shown on the taskbar and at the top of the menu, in this order."
-        }),
-    );
-    pins.add(
+    let note = match (l.pinned.is_empty(), cfg.panel.default_pins) {
+        (true, true) => {
+            Some("The taskbar suggests a file manager, terminal and browser until you pin an app.")
+        }
+        (true, false) => None,
+        (false, _) => Some("Shown on the taskbar in this order."),
+    };
+    let pins = Card::new("Pinned apps", note);
+    place.add(
         &widgets::spin(
             app,
             "launcher.columns",
@@ -167,11 +175,12 @@ pub fn build(app: &App) -> gtk::Widget {
             8.0,
             l.columns as f64,
             Some("Columns of the pinned grid."),
-            int(app, "launcher.columns", "Grid columns"),
+            int("launcher.columns", "Grid columns"),
         )
         .0
         .root,
     );
+    advanced.add(&place.frame);
     let apps = desktop_apps::scan(&desktop_apps::app_dirs());
     let name_of = |id: &str| -> String {
         apps.iter()
@@ -190,6 +199,7 @@ pub fn build(app: &App) -> gtk::Widget {
         })
         .collect();
     let ol = widgets::order_list(app, items, false, |a, items| {
+        let removed = items.len() < a.cfg().launcher.pinned.len();
         let v: Vec<toml::Value> = items
             .iter()
             .map(|i| toml::Value::String(i.key.clone()))
@@ -205,7 +215,12 @@ pub fn build(app: &App) -> gtk::Widget {
             ],
             "Pinned apps",
             false,
-        )
+        )?;
+        if removed {
+            let app = a.clone();
+            gtk::glib::idle_add_local_once(move || app.rebuild(Some("launcher.pinned")));
+        }
+        Ok(())
     });
     let visible: Vec<&DesktopApp> = apps
         .iter()
@@ -255,5 +270,6 @@ pub fn build(app: &App) -> gtk::Widget {
     }
     pins.add(&r.root);
     page.add(&pins.frame);
+    page.add(&advanced.root);
     page.finish()
 }

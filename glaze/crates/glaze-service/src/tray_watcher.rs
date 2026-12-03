@@ -63,9 +63,9 @@ pub fn item_signal(id: &str, member: &str, text: Option<&str>) -> Option<SniSign
             id: id.to_string(),
             title: title.to_string(),
         }),
-        "NewIcon" => Some(SniSignal::NewIcon {
+        "NewIcon" => text.map(|icon| SniSignal::NewIcon {
             id: id.to_string(),
-            icon: text.filter(|icon| !icon.is_empty()).map(str::to_string),
+            icon: (!icon.is_empty()).then(|| icon.to_string()),
         }),
         "NewStatus" => text.map(|status| SniSignal::NewStatus {
             id: id.to_string(),

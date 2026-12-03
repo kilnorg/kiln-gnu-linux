@@ -101,6 +101,23 @@ fn cmd_check(args: &[String]) -> ExitCode {
 
 /// Seconds to wait for glaze-compositor's Wayland socket before falling back
 /// to Sway (`GLAZE_COMPOSITOR_TIMEOUT`, default 20).
+/// PolicyKit authentication agents Glaze can start, most preferred first.
+/// Distributions ship different ones (Taoci: MATE, Kedi: LXQt).
+const POLKIT_AGENTS: &[&str] = &[
+    "/usr/libexec/polkit-mate-authentication-agent-1",
+    "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1",
+    "/usr/bin/lxqt-policykit-agent",
+    "/usr/libexec/polkit-gnome-authentication-agent-1",
+    "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
+    "/usr/libexec/polkit-kde-authentication-agent-1",
+    "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
+];
+
+/// The first installed agent, if any.
+fn polkit_agent(exists: impl Fn(&str) -> bool) -> Option<&'static str> {
+    POLKIT_AGENTS.iter().copied().find(|p| exists(p))
+}
+
 fn compositor_timeout() -> Duration {
     let secs = std::env::var("GLAZE_COMPOSITOR_TIMEOUT")
         .ok()
@@ -216,6 +233,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
                         if !d.is_empty() {
                             eprintln!("glaze-session: XWayland is ready: DISPLAY={d}");
                             supervisor.extend_env([("DISPLAY".to_string(), d)]);
+                            supervisor.sync_activation_environment();
                             break;
                         }
                     }
@@ -258,11 +276,14 @@ fn cmd_run(args: &[String]) -> ExitCode {
     if compositor_up {
         components.retain(|c| c.name != "glaze-compositor");
     }
-    let agent = "/usr/libexec/polkit-mate-authentication-agent-1";
-    if !nested && std::path::Path::new(agent).is_file() {
+    let agent = polkit_agent(|p| std::path::Path::new(p).is_file());
+    if let (false, Some(agent)) = (nested, agent) {
         // Start after the display and before the shell so the Store and
         // installer can request administrator access through PolicyKit.
-        let before_shell = components.iter().position(|c| c.name == "glaze-shell").unwrap();
+        let before_shell = components
+            .iter()
+            .position(|c| c.name == "glaze-shell")
+            .unwrap();
         components.insert(
             before_shell,
             glaze_session::Component::new("polkit-agent", agent).no_respawn(),
@@ -287,7 +308,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
     for name in &failed {
         eprintln!("glaze-session: failed to start component '{name}'");
     }
-    if failed.len() == supervisor.status().len() {
+    if !supervisor.any_running() {
         eprintln!("glaze-session: no components started; refusing to idle");
         return ExitCode::FAILURE;
     }
@@ -403,5 +424,23 @@ fn main() -> ExitCode {
             eprintln!("glaze-session: unknown subcommand '{other}'\n\n{USAGE}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod polkit_tests {
+    use super::polkit_agent;
+
+    #[test]
+    fn prefers_mate_then_falls_back() {
+        assert_eq!(polkit_agent(|_| false), None);
+        assert_eq!(
+            polkit_agent(|p| p.ends_with("lxqt-policykit-agent")),
+            Some("/usr/bin/lxqt-policykit-agent")
+        );
+        assert_eq!(
+            polkit_agent(|_| true),
+            Some("/usr/libexec/polkit-mate-authentication-agent-1")
+        );
     }
 }

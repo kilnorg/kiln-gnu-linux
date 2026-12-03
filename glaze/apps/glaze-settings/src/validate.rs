@@ -4,7 +4,13 @@
 use glaze_common::config::GlazeConfig;
 use glaze_common::config_check;
 use glaze_design::overrides::contrast_issues;
-use glaze_design::{Color, ColorScheme, ThemeKind};
+use glaze_design::{Color, ColorScheme, Palette, ThemeKind};
+
+pub fn readable_background(palette: &Palette, background: Color) -> bool {
+    palette.text_primary.contrast_ratio(background) >= 4.5
+        && palette.text_secondary.contrast_ratio(background) >= 4.5
+        && palette.ink.contrast_ratio(background) >= 3.0
+}
 
 /// Normalise a user-typed colour to `#rrggbb` (alpha is not allowed for an
 /// accent).
@@ -238,6 +244,18 @@ pub fn first_family(list: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editable_backgrounds_keep_text_and_icons_readable() {
+        use glaze_design::ThemeTokens;
+
+        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            let palette = ThemeTokens::for_kind(ThemeKind::Clay, scheme).palette;
+            assert!(readable_background(&palette, palette.canvas));
+            assert!(readable_background(&palette, palette.panel));
+            assert!(!readable_background(&palette, palette.text_primary));
+        }
+    }
 
     #[test]
     fn accent_hex_normalises_and_rejects() {

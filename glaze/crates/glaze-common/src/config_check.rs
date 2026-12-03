@@ -321,7 +321,7 @@ pub fn validate(c: &mut GlazeConfig) -> Vec<Issue> {
     if !c.panel.sections.contains(&PanelSection::Start) {
         issues.push(Issue::warning(
             "panel.sections",
-            "no \"start\" section: the start menu is only reachable by keyboard",
+            "no \"start\" section: the launcher is only reachable by keyboard",
         ));
     }
     for (name, o) in c.panel.monitors.iter_mut() {
@@ -378,17 +378,33 @@ pub fn theme_dirs() -> Vec<PathBuf> {
     v
 }
 
-/// Locate and read a theme file by name or path.
-pub fn read_theme_file(spec: &str, dirs: &[PathBuf]) -> Result<(PathBuf, String), Issue> {
-    let candidates: Vec<PathBuf> = if spec.contains('/') || spec.ends_with(".toml") {
+/// Theme paths in lookup order, including paths that do not exist yet.
+pub fn theme_file_candidates(spec: &str, dirs: &[PathBuf]) -> Vec<PathBuf> {
+    if spec.contains('/') || spec.ends_with(".toml") {
         vec![PathBuf::from(spec)]
     } else {
         dirs.iter()
             .map(|d| d.join(format!("{spec}.toml")))
             .collect()
-    };
+    }
+}
+
+/// Read a regular theme file from an explicit path.
+pub fn read_theme_path(path: &Path) -> std::io::Result<String> {
+    if !path.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "expected a regular theme file",
+        ));
+    }
+    std::fs::read_to_string(path)
+}
+
+/// Locate and read a theme file by name or path.
+pub fn read_theme_file(spec: &str, dirs: &[PathBuf]) -> Result<(PathBuf, String), Issue> {
+    let candidates = theme_file_candidates(spec, dirs);
     for p in &candidates {
-        if let Ok(src) = std::fs::read_to_string(p) {
+        if let Ok(src) = read_theme_path(p) {
             return Ok((p.clone(), src));
         }
     }
@@ -703,6 +719,20 @@ panel_height = 38
         assert!(p.ends_with("paper.toml") && src.contains("spacing"));
         let err = read_theme_file("missing", std::slice::from_ref(&dir)).unwrap_err();
         assert!(err.message.contains("missing.toml"), "{err}");
+
+        let preferred = dir.join("preferred");
+        let candidate = preferred.join("paper.toml");
+        let dirs = [preferred.clone(), dir.clone()];
+        assert_eq!(theme_file_candidates("paper", &dirs)[0], candidate);
+        std::fs::create_dir_all(&candidate).unwrap();
+        assert_eq!(
+            read_theme_path(&candidate).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        assert_eq!(read_theme_file("paper", &dirs).unwrap().0, p);
+        std::fs::remove_dir(&candidate).unwrap();
+        std::fs::write(&candidate, "[metrics]\nspacing = 8\n").unwrap();
+        assert_eq!(read_theme_file("paper", &dirs).unwrap().0, candidate);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -716,9 +746,17 @@ panel_height = 38
                 continue;
             }
             let src = std::fs::read_to_string(&p).unwrap();
-            let (t, issues) = resolve_tokens(&GlazeConfig::default(), Some(&src));
-            assert!(issues.is_empty(), "{}: {issues:?}", p.display());
-            assert!(t.metrics.panel_height >= 24);
+            for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+                let mut config = GlazeConfig::default();
+                config.appearance.scheme = scheme;
+                let (t, issues) = resolve_tokens(&config, Some(&src));
+                assert!(
+                    issues.is_empty(),
+                    "{} ({scheme:?}): {issues:?}",
+                    p.display()
+                );
+                assert!(t.metrics.panel_height >= 24);
+            }
             n += 1;
         }
         assert!(n >= 2, "expected shipped theme files in themes/");

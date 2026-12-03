@@ -1,0 +1,30 @@
+[meta]
+name = "Green"
+schema = 1
+base = "clay"
+author = "Glaze"
+license = "MIT"
+
+[palette.light]
+canvas = "#e4ebe2"
+surface = "#f3f6ef"
+surface_raised = "#fcfdf9"
+surface_sunken = "#dce6d9"
+panel = "#edf2e9"
+border = "#aebfad"
+accent = "#346746"
+accent_soft = "#dcebe0"
+accent_soft_text = "#254734"
+focus = "#346746"
+
+[palette.dark]
+canvas = "#1b231e"
+surface = "#232e27"
+surface_raised = "#2b382f"
+surface_sunken = "#19221c"
+panel = "#202a23"
+border = "#56685a"
+accent = "#9ac7a4"
+accent_soft = "#365745"
+accent_soft_text = "#d8f0df"
+focus = "#9ac7a4"

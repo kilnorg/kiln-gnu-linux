@@ -1,12 +1,10 @@
-//! Default apps: XDG `mimeapps.list` defaults (honoured by every launcher)
-//! plus the Glaze terminal choice (sidecar, pending a schema key).
+//! Default applications for common files and links.
 
 use gtk4 as gtk;
 use gtk4::prelude::*;
 
 use crate::catalog::Page;
 use crate::desktop_apps::{self, ROLES};
-use crate::store::Doc;
 use crate::ui::widgets::{self, Card, PageBuilder};
 use crate::ui::App;
 
@@ -16,13 +14,7 @@ pub fn build(app: &App) -> gtk::Widget {
     let files = desktop_apps::mimeapps_files();
     let caches = desktop_apps::mimeinfo_caches();
     let user_file = files[0].clone();
-    let card = Card::new(
-        "Applications",
-        Some(&format!(
-            "Saved to {} (the XDG standard), so links and files open the same everywhere.",
-            user_file.display()
-        )),
-    );
+    let card = Card::new("Applications", None);
     for role in ROLES {
         let id: &'static str = match role.id {
             "browser" => "default_apps.browser",
@@ -33,7 +25,7 @@ pub fn build(app: &App) -> gtk::Widget {
             _ => "default_apps.mail",
         };
         let mut cands = desktop_apps::candidates(&apps, role);
-        let explicit = desktop_apps::effective_default(&files, role.mimes[0]);
+        let explicit = desktop_apps::installed_default(&files, role.mimes[0], &apps);
         let system = desktop_apps::system_default(&caches, role.mimes[0], &apps);
         let current = explicit.clone().or_else(|| system.clone());
         // A default that is installed but hidden from menus (e.g. a browser's
@@ -48,12 +40,7 @@ pub fn build(app: &App) -> gtk::Widget {
         if cands.is_empty() {
             let l = gtk::Label::new(Some("No installed app"));
             l.add_css_class("fs-row-sub");
-            let r = widgets::row(
-                app,
-                id,
-                Some(&format!("Nothing installed handles {}.", role.mimes[0])),
-                &l,
-            );
+            let r = widgets::row(app, id, None, &l);
             card.add(&r.root);
             continue;
         }
@@ -94,39 +81,6 @@ pub fn build(app: &App) -> gtk::Widget {
         });
         card.add(&r.root);
     }
-    // Terminal (Glaze-specific; no XDG standard).
-    let terms = desktop_apps::terminals(&apps);
-    let cur = app
-        .extra("default_apps.terminal")
-        .and_then(|v| v.as_str().map(str::to_string));
-    let mut labels = vec!["Automatic (first installed)".to_string()];
-    labels.extend(terms.iter().map(|t| t.name.clone()));
-    let ids: Vec<String> = terms.iter().map(|t| t.id.clone()).collect();
-    let sel = cur
-        .and_then(|c| ids.iter().position(|i| *i == c))
-        .map(|i| i + 1)
-        .unwrap_or(0);
-    let (r, _) = widgets::dropdown(
-        app,
-        "default_apps.terminal",
-        &labels,
-        sel,
-        Some("Used by Super+Return and the taskbar's suggested pins."),
-        false,
-        move |a, i| {
-            if i == 0 {
-                a.remove(Doc::Extra, "default_apps.terminal", "Terminal: automatic")
-            } else {
-                a.set(
-                    Doc::Extra,
-                    "default_apps.terminal",
-                    ids[i - 1].clone().into(),
-                    "Terminal",
-                )
-            }
-        },
-    );
-    card.add(&r.root);
     page.add(&card.frame);
     page.finish()
 }

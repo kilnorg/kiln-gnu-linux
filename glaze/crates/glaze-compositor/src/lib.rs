@@ -44,6 +44,8 @@ pub mod linux;
 #[cfg(target_os = "linux")]
 pub mod render;
 #[cfg(target_os = "linux")]
+pub mod screencopy;
+#[cfg(target_os = "linux")]
 pub mod state;
 #[cfg(target_os = "linux")]
 pub mod xwayland;

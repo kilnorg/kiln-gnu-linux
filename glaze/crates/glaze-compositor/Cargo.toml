@@ -39,7 +39,6 @@ smithay = { version = "0.7", default-features = false, features = [
     "backend_session_libseat",
     "xwayland",
 ] }
-toml = { workspace = true }
 # Cursor themes (software cursor on the DRM backend).
 xcursor = "0.3"
 libc = "0.2"
