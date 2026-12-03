@@ -1,0 +1,37 @@
+#!/bin/sh
+# Taoci 26.12 on: every package, Debian's included, comes from the frozen release on repo.taocilinux.org/taoci
+# (/etc/apt/sources.list.d/taoci.sources: <release>, <release>-updates, <release>-security). Systems installed
+# before 26.12 also list the Debian archive (deb.debian.org, security.debian.org) directly, which mixes moving
+# testing packages into the release and keeps Debian security fixes outside unattended-upgrades' Taoci
+# origin. This disables those entries: one-line entries are commented out, deb822 stanzas get "Enabled: no".
+# Third-party repositories are left alone. Backups go to /var/backups/taoci-26.12/. Run by taoci-base's
+# postinst when upgrading from before 26.12; safe to run again.
+set -eu
+H='(deb|security)[.]debian[.]org'
+bak=/var/backups/taoci-26.12
+changed=""
+save() { mkdir -p "$bak"; [ -e "$bak/$(echo "$1" | tr / _)" ] || cp -p "$1" "$bak/$(echo "$1" | tr / _)"; }
+for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+  [ -f "$f" ] && grep -qsE "^[[:space:]]*deb(-src)?[[:space:]].*$H" "$f" || continue
+  save "$f"
+  sed -i -E "s@^([[:space:]]*deb(-src)?[[:space:]].*$H)@# taoci 26.12, packages come from repo.taocilinux.org/taoci: \1@" "$f"
+  changed="$changed $f"
+done
+for f in /etc/apt/sources.list.d/*.sources; do
+  [ -f "$f" ] || continue
+  [ "$f" = /etc/apt/sources.list.d/taoci.sources ] && continue
+  out=$(awk -v host="$H" '
+    function flush(   i, hit) {
+      for (i = 1; i <= np; i++) if (P[i] ~ /^URIs:/ && P[i] ~ host) hit = 1
+      for (i = 1; i <= np; i++) if (!(hit && P[i] ~ /^Enabled:/)) print P[i]
+      if (hit) print "Enabled: no"
+      np = 0
+    }
+    /^[ \t]*$/ { flush(); print; next }
+    { P[++np] = $0 }
+    END { flush() }' "$f")
+  [ "$out" = "$(cat "$f")" ] && continue
+  save "$f"; printf '%s\n' "$out" > "$f"
+  changed="$changed $f"
+done
+[ -z "$changed" ] || echo "taoci-base: Taoci 26.12 installs everything from repo.taocilinux.org/taoci; Debian archive entries disabled in:$changed (backups in $bak)" >&2

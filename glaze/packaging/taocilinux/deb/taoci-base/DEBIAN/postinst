@@ -11,14 +11,10 @@ case "$1" in
         if command -v gtk-update-icon-cache >/dev/null && [ -f /usr/share/icons/hicolor/index.theme ]; then
             gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
         fi
-        # This taoci-base is published to forky only. If Debian's sources still say trixie (taoci.sources was
-        # changed by hand, or a local install), the system is half-moved: say how to finish.
-        # Only uncommented Debian archive entries count; third-party repositories may well stay on trixie.
-        if grep -hsE '^[[:space:]]*deb(-src)?[[:space:]].*(deb|security)\.debian\.org.*[[:space:]]trixie(-security)?([[:space:]]|$)' \
-               /etc/apt/sources.list /etc/apt/sources.list.d/*.list | grep -q . ||
-           grep -hsE '^Suites:.*[[:space:]]trixie(-security)?([[:space:]]|$)' /etc/apt/sources.list.d/debian.sources | grep -q .; then
-            echo "taoci-base: Debian's APT sources still name trixie, but Taoci now follows Debian testing (forky)." >&2
-            echo "taoci-base: finish the move with scripts/migrate-to-forky.sh (taocilinux/taoci-gnu-linux)." >&2
+        # Taoci 26.12 on: APT reads only the frozen release on repo.taocilinux.org/taoci (taoci.sources). Disable
+        # the Debian archive entries an older install still has (third-party repositories stay as they are).
+        if [ -n "$2" ] && dpkg --compare-versions "$2" lt 26.12-1; then
+            /usr/lib/taoci/release-sources || echo "taoci-base: could not disable the Debian archive entries; see /usr/lib/taoci/release-sources" >&2
         fi
         if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
         # enable on first install only, so an admin's "systemctl disable" survives upgrades
