@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Taoci
+Comment=Codecs, Flathub, appearance and privacy
+Exec=taoci-welcome
+TryExec=taoci-welcome
+Icon=user-home
+Terminal=false
+Categories=System;Settings;
+Keywords=welcome;first;setup;codecs;flathub;privacy;

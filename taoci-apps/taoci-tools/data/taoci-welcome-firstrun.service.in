@@ -1,0 +1,11 @@
+[Unit]
+Description=Taoci Welcome on first login
+ConditionPathExists=!/run/live/medium
+
+[Service]
+Type=simple
+ExecStart=@libexecdir@/taoci-welcome-firstrun
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=default.target
