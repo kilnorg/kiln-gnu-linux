@@ -1,14 +1,6 @@
-# Taoci GNU/Linux tracks Debian testing (forky) with the Taoci repository on top.
-# Taoci's own builds (kernel, taoci-* packages) win over Debian's when both exist.
-Package: *
-Pin: release o=Taoci
-Pin-Priority: 700
-
-Package: *
-Pin: release n=forky
-Pin-Priority: 500
-
-# Never mix in unstable or experimental, even if someone adds those sources.
+# Taoci GNU/Linux follows Debian testing (forky). Taoci's packages compete with Debian's at the default
+# priority: Taoci builds carry a +taoci / taociN version suffix, so the higher version wins and a newer
+# Debian upload (a security fix, say) is never shadowed. Unstable and experimental are never mixed in.
 Package: *
 Pin: release a=unstable
 Pin-Priority: -1

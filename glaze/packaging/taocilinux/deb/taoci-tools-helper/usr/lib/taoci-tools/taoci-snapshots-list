@@ -1,0 +1,7 @@
+#!/bin/sh
+# taoci-snapshots-list: Snapper's snapshot list of / as JSON, for Taoci Snapshots & Repair. Read-only, so
+# polkit lets the active local user run it without a password (org.taoci.tools.snapshots-list); Snapper
+# itself is root-only (taoci-snapshot-setup sets no ALLOW_GROUPS).
+set -eu
+export LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec snapper --no-dbus --jsonout -c root list --disable-used-space

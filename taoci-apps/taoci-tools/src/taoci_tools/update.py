@@ -155,7 +155,8 @@ class UpdateWindow(ToolWindow):
             else:
                 self.toast("The update stopped with an error; see the output below")
             self.reload()
-        self.privileged(["update"], done, line)
+        # The helper re-plans and stops unless apt would remove exactly what the user just saw.
+        self.privileged(["update", *self.plan[2]], done, line)
 
 
 def main(argv):

@@ -5,8 +5,8 @@ ldconfig
 [ -d /usr/local/share/glib-2.0/schemas ] && glib-compile-schemas /usr/local/share/glib-2.0/schemas
 [ -d /usr/local/share/icons/Taoci ] && gtk-update-icon-cache -qf /usr/local/share/icons/Taoci || true
 update-desktop-database /usr/local/share/applications 2>/dev/null || true
-# Taoci Tools: polkit reads actions only from /usr/share; first-run Welcome for every new user (not in the live session)
-for p in /usr/local/share/polkit-1/actions/*.policy; do [ -e "$p" ] && cp "$p" /usr/share/polkit-1/actions/ || true; done
+# Taoci Tools: first-run Welcome for every new user (not in the live session); the root helper and its
+# polkit policy come from the taoci-tools-helper package (hook 0200)
 [ -e /usr/local/lib/systemd/user/taoci-welcome-firstrun.service ] && systemctl --global enable taoci-welcome-firstrun.service || true
 # Debian's archive plugin works with the Taoci Files fork (same Thunar ABI)
 mkdir -p /usr/local/lib/thunarx-3
