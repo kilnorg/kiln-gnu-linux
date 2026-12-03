@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+# live session and image builds: / is not the Taoci Btrfs layout, so setup exits quietly.
+# The initramfs hook is picked up through the update-initramfs trigger (DEBIAN/triggers).
+if [ "$1" = configure ]; then taoci-snapshot-setup || true; fi

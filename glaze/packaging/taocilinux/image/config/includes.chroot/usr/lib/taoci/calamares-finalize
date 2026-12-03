@@ -53,5 +53,11 @@ fi
 install -d /etc/initramfs-tools/conf.d
 echo "UMASK=0077" > /etc/initramfs-tools/conf.d/taoci-permissions
 
+# 7. Btrfs: Snapper config, cleanup and the GRUB snapshot menu. The first snapshot is taken by
+#    shellprocess@taoci-snapshot after the bootloader step, so it boots.
+if [ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ] && command -v taoci-snapshot-setup >/dev/null; then
+  taoci-snapshot-setup
+fi
+
 rm -f /usr/lib/taoci/calamares-finalize
 log "done"

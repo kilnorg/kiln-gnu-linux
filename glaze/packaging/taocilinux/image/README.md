@@ -72,3 +72,19 @@ The slim variant fits the VM now; the full ISO needs more disk (grow the qcow2 o
   (`docs/screens/installer/cal-welcome.png`; it reports "no partitions" because the VM's only disk holds `/`).
 - Not testable without booting the ISO: partitioning, unpackfs from the real live medium, the GRUB install on real/virtual firmware,
   LUKS unlock at boot, the first boot of the installed system into Glaze, and the desktop icon/notification in a live session.
+
+## Installed system: Btrfs and snapshots
+
+Calamares formats the root as Btrfs by default (`modules/partition.conf`) with the subvolumes
+`@` (/), `@home`, `@snapshots` (/.snapshots), `@var_log`, `@cache` and `@swap` (`modules/mount.conf`),
+`noatime,compress=zstd`. The `taoci-snapshot` package (`../deb/taoci-snapshot`) then provides:
+
+- Snapper config `root` (numbered snapshots, 2-12 kept, no timeline), set up by `taoci-snapshot-setup`
+  from `calamares-finalize`; Snapper's own APT hook takes a pre and a post snapshot around every APT run.
+- `grub-btrfs` (Taoci build, set `taoci` in the APT repo): a "Taoci snapshots" GRUB submenu, kept
+  current by `grub-btrfsd`. A booted snapshot is read-only, so an initramfs script adds a RAM overlay.
+- `taoci-rollback N`: the current `@` becomes `@rollback-<date>` and snapshot N becomes `@`; reboot.
+- A "Fresh install" snapshot, taken after the bootloader step (`shellprocess@taoci-snapshot`).
+
+The image build pulls Taoci packages from `config/archives/taoci.list.chroot`; `stage.sh` exports
+the archive key next to it.
