@@ -80,7 +80,7 @@ ABI="${IMGPKG#linux-image-}"
 ( cd "$W/dl" && apt-get download -qq "$IMGPKG" $(apt-cache depends "$IMGPKG" | awk -v a="$ABI" '/Depends: linux-/ && $2 ~ a"$" {print $2}') )
 found=""
 for d in "$W"/dl/linux-*"${ABI}"_*.deb; do
-  path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -E "^\./(boot/config-${ABI}|usr/lib/modules/${ABI}/config)\$" | head -1)"
+  path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -E "^\./(boot/config-${ABI}|usr/lib/modules/${ABI}/config)\$" | head -1 || true)"
   [ -n "$path" ] || continue
   dpkg-deb --fsys-tarfile "$d" | tar -xO "$path" > .config; found="$d"; break
 done
