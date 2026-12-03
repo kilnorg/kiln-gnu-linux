@@ -72,7 +72,8 @@ PKGVER="${UPVER}-${DEBREV}+taoci${REV}"
 # The release names the ABI: a rebuild (new Debian revision or Taoci rev) installs beside the running kernel
 # instead of overwriting its /lib/modules with modules signed by a key that kernel does not trust.
 DEBREV_ID="$(printf '%s' "$DEBREV" | tr -c 'a-z0-9.+' '.')"
-KLOCAL="-${DEBREV_ID}-taoci${REV}"
+# The release must end in the flavour (-taoci): live-build finds the kernel as vmlinuz-*-taoci.
+KLOCAL="-${DEBREV_ID}.${REV}-taoci"
 KREL="${UPVER}${KLOCAL}"
 
 # ---- 2. Debian's amd64 config, from the matching linux-image package

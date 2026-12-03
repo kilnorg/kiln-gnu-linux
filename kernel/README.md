@@ -26,7 +26,7 @@ upload. The scheduler is mainline EEVDF; `patches/series` is where a patch set w
 - `nightly-kernel.sh`: cron entry. Rebuilds when forky's `linux` version or the fragment/patches change.
 - `mok/gen-mok.sh`: one-time Secure Boot key setup, run by the maintainer on their own machine.
 
-Versions: kernel release `<upstream>-<Debian revision>-taoci<N>` (`7.3.6-1-taoci1`; every rebuild gets its own
+Versions: kernel release `<upstream>-<Debian revision>.<N>-taoci` (`7.3.6-1.1-taoci`, ending in the live-build flavour; every rebuild gets its own
 `/lib/modules` and installs beside the running kernel), package version
 `<upstream>-<Debian revision>+taoci<N>` (`7.3.6-1+taoci1`). N goes up when only Taoci's config changes.
 
@@ -47,16 +47,19 @@ The chain is Microsoft-signed `shim` → Debian-signed GRUB → kernel signed wi
 shim only trusts the Taoci kernel after the Taoci certificate (`mok/taoci-mok.der`) is enrolled:
 
 - **Fallback:** amd64 images also ship Debian's signed `linux-image-amd64`. The Taoci kernel is the
-  default; Debian's is in the live boot menu and under GRUB's "Advanced options", so a machine with
-  Secure Boot on always has an entry that boots.
+  default; Debian's is in the live boot menu ("Other kernels") and under GRUB's "Advanced options", so a
+  machine with Secure Boot on always has an entry that boots.
 - **Installed system:** only when `mokutil --sb-state` says Secure Boot is on, the installer queues
   the certificate (`mokutil --import`) with the one-time password `taoci`. The installer's Secure Boot
   page (after the summary) and its last slide show the password and the steps. On the next boot,
-  shim's blue MokManager screen asks for it once ("Enroll MOK"). Missed it: boot the Debian kernel
-  entry, run `taoci kernel enroll`, restart.
-- **Moving an existing system to the Taoci kernel:** `taoci kernel taoci`. With Secure Boot on it
-  queues the key first and installs the kernel only once the key is enrolled. Nothing pulls in the
-  Taoci kernel by itself (no package recommends it).
+  shim's blue MokManager screen asks for it once ("Enroll MOK"). Until the key is enrolled, GRUB's
+  default is the Debian kernel (`/usr/lib/taoci/kernel-default`, run after install, at every boot and
+  after every kernel install; the choice lives in `/etc/taoci/kernel`: auto, taoci or stock). Missed the
+  screen: run `taoci kernel enroll` and restart.
+- **Moving an existing system to the Taoci kernel:** `taoci kernel taoci` installs it (and its
+  headers when DKMS is in use). With Secure Boot on and the key not enrolled, it queues the key and keeps
+  the Debian kernel as the default until the key is in. `taoci kernel stock` makes the Debian kernel the
+  default again. Nothing pulls in the Taoci kernel by itself (no package recommends it).
 - **Live ISO with Secure Boot on:** pick the Debian kernel entry, or enroll
   `/EFI/taoci/taoci-mok.der` with MokManager's "Enroll key from disk".
 - **DKMS modules (NVIDIA, Broadcom):** Debian's `dkms` signs them with a local key
@@ -72,7 +75,7 @@ Until `mok/gen-mok.sh` has been run, CI skips the kernel with a warning and Secu
 `linux-image-amd64`/`linux-headers-amd64` as the Secure Boot fallback. To bake in a local build instead (before it is published):
 
 ```bash
-TAOCI_KERNEL_DEBS=/srv/mirrors/build/kernel/out/7.3.6-1-taoci1_7.3.6-1+taoci1 build/x86/build-iso.sh
+TAOCI_KERNEL_DEBS=/srv/mirrors/build/kernel/out/7.3.6-1.1-taoci_7.3.6-1+taoci1 build/x86/build-iso.sh
 ```
 
 `TAOCI_KERNEL=stock` builds with Debian's `linux-image-amd64` only. A local build is not MOK-signed

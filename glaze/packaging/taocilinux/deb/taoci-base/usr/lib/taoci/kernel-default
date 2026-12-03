@@ -1,0 +1,31 @@
+#!/bin/sh
+# Point GRUB's default entry at the newest kernel of the kind chosen in /etc/taoci/kernel:
+#   taoci  the Taoci kernel (linux-image-taoci)
+#   stock  the Debian-signed kernel (linux-image-<arch>)
+#   auto   (default) taoci, unless Secure Boot is on and the Taoci key (MOK) is not enrolled yet: then stock,
+#          so the computer still starts; after the key is enrolled the next boot switches back.
+# Run by "taoci kernel", the installer, /etc/kernel/postinst.d/zzz-taoci-kernel (after update-grub) and
+# taoci-kernel-default.service at boot. GRUB_DEFAULT=saved comes from /etc/default/grub.d/50taoci-kernel.cfg.
+set -eu
+cfg=/boot/grub/grub.cfg
+[ -f "$cfg" ] && command -v grub-set-default >/dev/null || exit 0
+pref=$(sed -n '1s/[^a-z]//gp' /etc/taoci/kernel 2>/dev/null); pref=${pref:-auto}
+if [ "$pref" = auto ]; then
+  pref=taoci
+  if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled' &&
+     ! mokutil --test-key /usr/share/taoci/taoci-mok.der 2>&1 | grep -q 'already enrolled'; then
+    pref=stock
+  fi
+fi
+kernels=$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|^/boot/vmlinuz-||')
+if [ "$pref" = taoci ]; then v=$(printf '%s\n' "$kernels" | grep -E -- '-taoci[0-9]*$' | sort -V | tail -1)
+else v=$(printf '%s\n' "$kernels" | grep -Ev -- '-taoci[0-9]*$' | sort -V | tail -1); fi
+re=$(printf '%s' "$v" | sed 's/[.+]/\\&/g')
+sub=$(grep -o "gnulinux-advanced-[0-9a-f-]*" "$cfg" | head -1)
+ent=$(grep -o "gnulinux-$re-advanced-[0-9a-f-]*" "$cfg" | head -1)
+if [ -n "$v" ] && [ -n "$sub" ] && [ -n "$ent" ]; then
+  [ "$(grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p')" = "$sub>$ent" ] || grub-set-default "$sub>$ent"
+  echo "taoci: GRUB starts $v by default ($pref)"
+else
+  grub-editenv - unset saved_entry 2>/dev/null || true   # no such kernel: GRUB's first entry
+fi
