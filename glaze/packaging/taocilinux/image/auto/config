@@ -13,6 +13,14 @@ case "$ARCH" in
   arm64) BOOTLOADERS="grub-efi"; FLAVOUR=arm64 ;;
   *) echo "unsupported TAOCI_ARCH=$ARCH (amd64 or arm64)" >&2; exit 2 ;;
 esac
+# Packages come only from the Taoci release this image ships (stage.sh writes config/taoci-release from
+# taoci-base's os-release): suites <release>, <release>-updates, <release>-security on repo.taocilinux.org/taoci.
+# http for the build (the chroot has no CA certificates yet; apt trusts the Taoci signature, not the transport),
+# https in the image. TAOCI_MIRROR overrides the build mirror, e.g. a local copy of the release tree.
+REL="$(cat config/taoci-release 2>/dev/null || true)"
+[ -n "$REL" ] || { echo "config/taoci-release missing: run stage.sh first" >&2; exit 2; }
+MIRROR="${TAOCI_MIRROR:-http://repo.taocilinux.org/taoci}"
+MIRROR_IMAGE="https://repo.taocilinux.org/taoci"
 # per-architecture package list
 mkdir -p config/package-lists
 cp "arch/$ARCH.list" config/package-lists/arch.list.chroot
@@ -20,9 +28,17 @@ cp "arch/$ARCH.list" config/package-lists/arch.list.chroot
 [ "$ARCH" = amd64 ] || rm -rf config/bootloaders/syslinux_common
 
 lb config noauto \
-  --distribution forky \
+  --mode debian \
+  --distribution "$REL" --parent-distribution "$REL" \
+  --mirror-bootstrap "$MIRROR" --mirror-chroot "$MIRROR" --mirror-chroot-security "$MIRROR" \
+  --parent-mirror-bootstrap "$MIRROR" --parent-mirror-chroot "$MIRROR" --parent-mirror-chroot-security "$MIRROR" \
+  --mirror-binary "$MIRROR_IMAGE" --mirror-binary-security "$MIRROR_IMAGE" \
+  --parent-mirror-binary "$MIRROR_IMAGE" --parent-mirror-binary-security "$MIRROR_IMAGE" \
+  --debootstrap-script /usr/share/debootstrap/scripts/sid \
+  --debootstrap-options "--keyring=$(pwd)/config/taoci-archive-keyring.gpg" \
+  --apt-source-archives false \
   --security true \
-  --updates false \
+  --updates true \
   --backports false \
   --architectures "$ARCH" \
   --linux-flavours "$FLAVOUR" \

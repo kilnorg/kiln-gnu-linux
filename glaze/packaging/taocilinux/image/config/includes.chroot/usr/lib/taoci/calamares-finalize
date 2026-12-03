@@ -72,5 +72,12 @@ if [ -f "$MOKCERT" ] && [ -d /sys/firmware/efi ] && command -v mokutil >/dev/nul
   fi
 fi
 
+# 9. APT: taoci-base's /etc/apt/sources.list.d/taoci.sources (the release suites on repo.taocilinux.org)
+#    is the only package source. Drop what live-build left for the image (same suites, one-line format).
+if [ -s /etc/apt/sources.list.d/taoci.sources ]; then
+  : > /etc/apt/sources.list
+  rm -f /etc/apt/sources.list.d/debian.sources
+fi
+
 rm -f /usr/lib/taoci/calamares-finalize
 log "done"

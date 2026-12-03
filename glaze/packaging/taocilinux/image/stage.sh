@@ -31,10 +31,15 @@ if [ -f "$MOK" ]; then
   install -Dm644 "$MOK" "$INC/usr/share/taoci/taoci-mok.der"
   install -Dm644 "$MOK" "$HERE/config/includes.binary/EFI/taoci/taoci-mok.der"
 fi
-# live-build trusts the Taoci archive key for config/archives/taoci.list.chroot (ASCII-armoured, from taoci-base's keyring)
-gpg --batch --no-default-keyring --keyring "$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg" \
-  --export --armor > "$HERE/config/archives/taoci.key.chroot"
+# The image is built from the Taoci release it ships (repo.taocilinux.org/taoci, suites from os-release's
+# VERSION_ID): debootstrap checks that repository's Release with the binary keyring, live-build's chroot apt
+# trusts the ASCII-armoured copy (config/archives/taoci.key.chroot).
+KEYRING="$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg"
+install -m644 "$KEYRING" "$HERE/config/taoci-archive-keyring.gpg"
+gpg --batch --no-default-keyring --keyring "$KEYRING" --export --armor > "$HERE/config/archives/taoci.key.chroot"
 grep -q "BEGIN PGP PUBLIC KEY BLOCK" "$HERE/config/archives/taoci.key.chroot" || { echo "could not export the Taoci archive key" >&2; exit 1; }
+sed -n 's/^VERSION_ID=//p' "$HERE/../deb/taoci-base/usr/lib/os-release" > "$HERE/config/taoci-release"
+echo "== Taoci release $(cat "$HERE/config/taoci-release")"
 
 echo "== Taoci apps: all of $LOCAL_SRC (build-all.sh installs only Taoci apps there; ~26 MB)"
 rsync -a --exclude 'bin/fede-*' --exclude 'include' --exclude '*.la' --exclude 'share/man' "$LOCAL_SRC/" "$INC/usr/local/"

@@ -1,14 +1,9 @@
-# Taoci GNU/Linux tracks Debian testing (forky) with the Taoci repository on top.
-# Taoci's own builds (kernel, taoci-* packages) win over Debian's when both exist.
+# Taoci GNU/Linux releases are frozen snapshots: Taoci's packages stay in charge even if Debian's own
+# sources are added later, and unstable or experimental are never mixed in.
 Package: *
 Pin: release o=Taoci
 Pin-Priority: 700
 
-Package: *
-Pin: release n=forky
-Pin-Priority: 500
-
-# Never mix in unstable or experimental, even if someone adds those sources.
 Package: *
 Pin: release a=unstable
 Pin-Priority: -1

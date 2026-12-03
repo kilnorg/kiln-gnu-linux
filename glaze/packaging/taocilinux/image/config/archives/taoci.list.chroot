@@ -1,4 +1,0 @@
-# Taoci APT repository during the image build (kernel, grub-btrfs and other Taoci packages).
-# http on purpose: the chroot may not have ca-certificates yet; apt trusts the signature, not the transport.
-# The installed system gets its source from taoci-base (/etc/apt/sources.list.d/taoci.sources, https).
-deb http://repo.taocilinux.org/apt forky main

@@ -1,4 +1,4 @@
-// Taoci: install Debian security updates automatically (unattended-upgrades, security origin only by default).
+// Taoci: install security fixes and Taoci updates automatically (unattended-upgrades; origins in 51taoci-release-origins).
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";
