@@ -1,4 +1,19 @@
-out/
+# Build output and local machine state
+/out/
+target/
+__pycache__/
+*.py[cod]
+*.log
+*.iso
+*.iso.sha256
+*.qcow2
+*.qcow2.*
+*.sock
+fedeos_key*
+.env
+.env.*
+!.env.example
+!.env.sample
 
 # Local working notes
 /AI.md
@@ -9,5 +24,5 @@ START_PROMPT.md
 PROJECT_STATUS.md
 HANDOFF.md
 .claude/
+.cursor/
 .DS_Store
-*.iso

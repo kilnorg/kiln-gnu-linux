@@ -1,11 +1,21 @@
-
+# Local build output and caches
+/out/
+__pycache__/
+*.py[cod]
+*.log
+*.iso
+*.qcow2
+*.sock
+fedeos_key*
+.env
+.env.*
+!.env.example
+!.env.sample
 # Local working notes
 AGENTS.md
 CLAUDE.md
 AI.md
 HANDOFF.md
 .claude/
+.cursor/
 .DS_Store
-*.iso
-__pycache__/
-*.pyc
