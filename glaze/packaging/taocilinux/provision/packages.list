@@ -7,7 +7,7 @@ libreoffice-writer
 libreoffice-calc
 libreoffice-impress
 libreoffice-gtk3
-evince
+papers
 # --- media, graphics ---
 vlc
 mpv
@@ -24,7 +24,7 @@ gvfs
 gvfs-backends
 udisks2
 ntfs-3g
-p7zip-full
+7zip
 unzip
 zip
 # --- text, calc, system tools ---
@@ -41,7 +41,7 @@ pipewire-audio
 wireplumber
 pavucontrol
 network-manager
-network-manager-gnome
+network-manager-applet nm-connection-editor
 blueman
 upower
 power-profiles-daemon
