@@ -9,7 +9,8 @@
 set -eu
 cfg=/boot/grub/grub.cfg
 [ -f "$cfg" ] && command -v grub-set-default >/dev/null || exit 0
-pref=$(sed -n '1s/[^a-z]//gp' /etc/taoci/kernel 2>/dev/null); pref=${pref:-auto}
+pref=$(head -n1 /etc/taoci/kernel 2>/dev/null | tr -cd a-z)
+case "$pref" in taoci|stock|auto) ;; *) pref=auto ;; esac
 if [ "$pref" = auto ]; then
   pref=taoci
   if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled' &&
@@ -20,11 +21,15 @@ fi
 kernels=$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|^/boot/vmlinuz-||')
 if [ "$pref" = taoci ]; then v=$(printf '%s\n' "$kernels" | grep -E -- '-taoci[0-9]*$' | sort -V | tail -1)
 else v=$(printf '%s\n' "$kernels" | grep -Ev -- '-taoci[0-9]*$' | sort -V | tail -1); fi
-re=$(printf '%s' "$v" | sed 's/[.+]/\\&/g')
-sub=$(grep -o "gnulinux-advanced-[0-9a-f-]*" "$cfg" | head -1)
-ent=$(grep -o "gnulinux-$re-advanced-[0-9a-f-]*" "$cfg" | head -1)
-if [ -n "$v" ] && [ -n "$sub" ] && [ -n "$ent" ]; then
-  [ "$(grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p')" = "$sub>$ent" ] || grub-set-default "$sub>$ent"
+# Menu ids are quoted in grub.cfg ('gnulinux-<version>-advanced-<uuid>'); the quote anchors them, so os-prober's
+# 'osprober-gnulinux-...' entries never match. With GRUB_DISABLE_SUBMENU (Taoci's installer sets it) there is
+# no 'gnulinux-advanced-<uuid>' submenu and the entry id alone is the default.
+ids=$(grep -o "'gnulinux-[^']*'" "$cfg" | tr -d "'")
+ent=$(printf '%s\n' "$ids" | awk -v p="gnulinux-$v-advanced-" 'index($0, p) == 1 { print; exit }')   # literal prefix
+sub=$(printf '%s\n' "$ids" | grep -E '^gnulinux-advanced-' | head -1)
+target=${sub:+$sub>}$ent
+if [ -n "$v" ] && [ -n "$ent" ]; then
+  [ "$(grub-editenv list 2>/dev/null | sed -n 's/^saved_entry=//p')" = "$target" ] || grub-set-default "$target"
   echo "taoci: GRUB starts $v by default ($pref)"
 else
   grub-editenv - unset saved_entry 2>/dev/null || true   # no such kernel: GRUB's first entry
