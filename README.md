@@ -1,3 +1,10 @@
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/taoci/taoci-brush-lockup-full-on-dark.svg">
+  <img src="brand/taoci/taoci-brush-lockup-full.svg" alt="Taoci GNU/Linux" width="400">
+</picture>
+</p>
+
 # Taoci GNU/Linux
 
 Taoci GNU/Linux 26.11 is a Debian 13 derivative with its own desktop
