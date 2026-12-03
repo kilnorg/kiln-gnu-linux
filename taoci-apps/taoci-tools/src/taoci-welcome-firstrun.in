@@ -1,7 +1,7 @@
 #!/bin/sh
 # Taoci Welcome on the first desktop login of an installed system (taoci-welcome-firstrun.service,
 # systemd --user). Glaze has no XDG autostart: wait for the Glaze notification server and the
-# Wayland socket, then start the app once. "Show at startup" off in the app writes the stamp.
+# Wayland socket, then start the app once (it writes the stamp; "Show this window at next login" removes it).
 set -u
 [ -d /run/live/medium ] && exit 0
 stamp="${XDG_CONFIG_HOME:-$HOME/.config}/taoci/welcome-done"

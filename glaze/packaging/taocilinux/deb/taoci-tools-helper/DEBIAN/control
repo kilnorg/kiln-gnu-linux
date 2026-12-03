@@ -1,0 +1,13 @@
+Package: taoci-tools-helper
+Version: 26.12-1
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Taoci GNU/Linux <packages@taocilinux.org>
+Depends: polkitd | policykit-1, pkexec, apt
+Recommends: taoci-snapshot, mokutil
+Description: privileged helper for the Taoci Tools
+ The root side of Taoci Update Manager, Driver Manager, Welcome and
+ Snapshots & Repair: fixed verbs run through pkexec, an allow-list of
+ driver, firmware and codec packages, and a read-only Snapper listing
+ that needs no password.

@@ -80,7 +80,7 @@ class WelcomeWindow(ToolWindow):
             r.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
             r.connect("activated", lambda _r, t=tool: launch(t))
             g.add(r)
-        startup = Adw.SwitchRow(title="Show this window at startup", active=not os.path.exists(STAMP))
+        startup = Adw.SwitchRow(title="Show this window at next login", active=False)
         startup.connect("notify::active", lambda r, _p: self.set_startup(r.get_active()))
         g.add(startup)
         self.box.append(g)
@@ -138,6 +138,10 @@ class WelcomeWindow(ToolWindow):
 
 
 def main(argv):
-    if "--first-run" in argv and os.path.exists(STAMP):
-        return 0
+    if "--first-run" in argv:
+        if os.path.exists(STAMP):
+            return 0
+        # Shown once by itself; "Show this window at startup" in the window brings it back next login.
+        os.makedirs(os.path.dirname(STAMP), exist_ok=True)
+        open(STAMP, "w").close()
     return run_app("org.taoci.Welcome", WelcomeWindow, [a for a in argv if a != "--first-run"])
