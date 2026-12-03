@@ -32,10 +32,10 @@ CFGEOF
 chmod 755 "$D/usr/bin/grub-btrfsd"; gzip -9n "$D"/usr/share/man/man8/*.8
 rm -rf "$D/usr/share/doc" "$D/usr/share/licenses"; install -Dm644 /src/LICENSE "$D/usr/share/doc/grub-btrfs/copyright"
 mkdir -p "$D/DEBIAN"
-printf '/etc/default/grub-btrfs/config\n' > "$D/DEBIAN/conffiles"
+printf '/etc/default/grub-btrfs/config\n/etc/grub.d/41_snapshots-btrfs\n' > "$D/DEBIAN/conffiles"
 cat > "$D/DEBIAN/control" <<CTL
 Package: grub-btrfs
-Version: ${TAG#v}-1taoci1
+Version: ${TAG#v}-1taoci2
 Architecture: all
 Section: admin
 Priority: optional
@@ -51,7 +51,8 @@ cat > "$D/DEBIAN/postinst" <<'SH'
 #!/bin/sh
 set -e
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
-if [ "$1" = configure ] && [ -z "$2" ]; then systemctl enable grub-btrfsd.service >/dev/null 2>&1 || true; fi
+# grub-btrfsd is not enabled here: taoci-snapshot-setup enables it on the Taoci Btrfs layout only (not in the
+# live image, not on ext4 installs).
 SH
 cat > "$D/DEBIAN/prerm" <<'SH'
 #!/bin/sh
@@ -60,7 +61,7 @@ if [ "$1" = remove ]; then systemctl disable --now grub-btrfsd.service >/dev/nul
 SH
 chmod 755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm"
 rm -f /out/*.deb /out/SHA256SUMS
-dpkg-deb --root-owner-group -Zxz --build "$D" "/out/grub-btrfs_${TAG#v}-1taoci1_all.deb" >/dev/null
+dpkg-deb --root-owner-group -Zxz --build "$D" "/out/grub-btrfs_${TAG#v}-1taoci2_all.deb" >/dev/null
 ( cd /out && sha256sum -- *.deb > SHA256SUMS )
 chown -R "$HOST_UID:$HOST_GID" /out
 ls /out

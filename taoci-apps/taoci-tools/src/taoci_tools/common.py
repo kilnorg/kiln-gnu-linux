@@ -15,7 +15,9 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 STORE_DIR = os.environ.get("TAOCI_STORE_DIR", "@storedir@")
-HELPER = os.environ.get("TAOCI_TOOLS_HELPER", "@helper@")
+# Root side, packaged separately (taoci-tools-helper .deb) so polkit's exec.path points at a dpkg-owned file.
+HELPER = os.environ.get("TAOCI_TOOLS_HELPER", "/usr/lib/taoci-tools/taoci-tools-helper")
+LISTER = os.environ.get("TAOCI_SNAPSHOTS_LIST", "/usr/lib/taoci-tools/taoci-snapshots-list")
 BINDIR = "@bindir@"
 sys.path.insert(0, STORE_DIR)
 try:
@@ -51,14 +53,15 @@ def run(cmd, timeout=60):
         return 127, str(e)
 
 
-def helper_cmd(*args):
+def helper_cmd(*args, prog=None):
     """argv for a privileged helper verb: pkexec (shows the org.taoci.tools message), else sudo -n (live session)."""
+    prog = prog or HELPER
     if store is not None:
         store.ensure_polkit_agent()
     if shutil.which("pkexec"):
-        return ["pkexec", HELPER, *args]
+        return ["pkexec", prog, *args]
     if shutil.which("sudo") and run(["sudo", "-n", "true"], 5)[0] == 0:
-        return ["sudo", "-n", HELPER, *args]
+        return ["sudo", "-n", prog, *args]
     return None
 
 

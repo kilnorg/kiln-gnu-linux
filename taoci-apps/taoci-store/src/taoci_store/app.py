@@ -14,7 +14,7 @@ from . import APP_ID, VERSION, backends  # noqa: E402
 DATADIR = os.environ.get("TAOCI_THEME_DIR", "@themedir@")
 FEATURED = [  # legacy list, superseded by backends.CURATED
     "firefox", "thunderbird", "libreoffice", "vlc", "gimp", "inkscape", "krita", "blender", "audacity", "obs-studio",
-            "keepassxc", "transmission-gtk", "evince", "mpv", "kdenlive", "scribus"]
+            "keepassxc", "transmission-gtk", "papers", "mpv", "kdenlive", "scribus"]
 
 
 def load_theme():

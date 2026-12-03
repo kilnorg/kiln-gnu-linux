@@ -208,9 +208,11 @@ mod tests {
             }
         }
         assert!(TAOCI_LOCKUP_FULL.contains("Taoci GNU/Linux"));
-        // about.rs rescales the lockup by replacing this exact size.
+        // about.rs sizes the brush lockup by adding width/height to the opening <svg tag.
         for svg in [TAOCI_LOCKUP_FULL, TAOCI_LOCKUP_FULL_ON_DARK] {
-            assert!(svg.contains("width=\"1385\" height=\"256\""));
+            assert!(svg.starts_with("<svg "));
+            assert!(svg.contains("viewBox=\"0 0 1016 256\""));
+            assert!(!svg[..svg.find('>').unwrap()].contains("width="));
         }
     }
 }

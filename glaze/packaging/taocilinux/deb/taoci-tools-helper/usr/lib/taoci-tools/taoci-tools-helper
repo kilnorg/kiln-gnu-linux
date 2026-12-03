@@ -3,11 +3,14 @@
 # pkexec (polkit action org.taoci.tools.helper). Verbs are fixed and arguments are checked;
 # packages can only come from a short allow-list (drivers, firmware, microcode, codecs).
 #   refresh                 apt-get update
-#   update                  snapshot "Before Taoci update", then apt full-upgrade
+#   update [REMOVE...]      apt full-upgrade of the package lists as they are (no apt-get update, so it
+#                           matches what the user reviewed). REMOVE is the exact set of removals the user
+#                           approved: the helper simulates first and stops if apt would remove anything
+#                           else. Snapper's APT hook takes the pre/post snapshots; prints its "pre" number.
 #   install PKG...          install allow-listed packages
 #   snapshot [DESCRIPTION]  Snapper snapshot of /
 #   rollback N              taoci-rollback N
-#   grub                    reinstall GRUB (UEFI or BIOS) and regenerate its menu
+#   grub                    reinstall GRUB (UEFI or BIOS) and regenerate its menu (not from a booted snapshot)
 #   flathub                 add the Flathub remote (system-wide)
 #   firmware-scan           kernel log lines about missing firmware (this boot)
 #   mok-enroll              queue DKMS's module-signing key for Secure Boot enrollment (MokManager at
@@ -25,17 +28,31 @@ allowed() {
   esac
   return 1
 }
+has_snapper() { [ -e /etc/snapper/configs/root ] && command -v snapper >/dev/null; }
 snap() { # description -> prints "TAOCI-SNAPSHOT <n>" (or "none" without Snapper)
-  if [ -e /etc/snapper/configs/root ] && command -v snapper >/dev/null; then
-    echo "TAOCI-SNAPSHOT $(snapper --no-dbus -c root create -c number -p -d "$1")"
+  if has_snapper; then
+    n=$(snapper --no-dbus -c root create -c important -p -d "$1") || die "snapshot failed"
+    case "$n" in ''|*[!0-9]*) die "snapshot: snapper printed '$n'" ;; esac
+    echo "TAOCI-SNAPSHOT $n"
   else
     echo "TAOCI-SNAPSHOT none"
   fi
 }
+last_snap() { has_snapper && snapper --no-dbus -c root list --columns number 2>/dev/null | tr -dc '0-9\n' | sort -n | tail -1 || echo 0; }
+removals() { apt-get -s -o Debug::NoLocking=1 full-upgrade | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort -u; }
 verb="${1:-}"; [ $# -gt 0 ] && shift
 case "$verb" in
   refresh) apt-get update ;;
-  update) snap "Before Taoci update"; apt-get update; apt_y full-upgrade ;;
+  update)
+    for p in "$@"; do case "$p" in -*|*[!a-z0-9.+:-]*) die "update: bad package name '$p'" ;; esac; done
+    want=$(printf '%s\n' "$@" | sed '/^$/d' | sort -u)
+    got=$(removals) || die "update: apt cannot plan the upgrade"
+    [ "$got" = "$want" ] || die "update: apt would now remove '$(echo $got)', not the approved '$(echo $want)'; check for updates again"
+    before=$(last_snap)
+    # Nothing approved for removal: make apt itself refuse any removal, in case the lists moved meanwhile.
+    if [ -z "$want" ]; then apt_y --no-remove full-upgrade; else apt_y full-upgrade; fi
+    after=$(has_snapper && snapper --no-dbus -c root list --columns number,type 2>/dev/null | awk -v b="$before" '$1+0 > b && $3 == "pre" {print $1; exit}') || true
+    echo "TAOCI-SNAPSHOT ${after:-none}" ;;
   install)
     [ $# -gt 0 ] || die "install: no packages"
     for p in "$@"; do allowed "$p" || die "install: '$p' is not on the allow-list"; done
@@ -47,10 +64,12 @@ case "$verb" in
     snap "$d" ;;
   rollback) case "${1:-}" in ''|*[!0-9]*) die "rollback: snapshot number" ;; esac; taoci-rollback "$1" ;;
   grub)
+    [ "$(findmnt -no FSTYPE /)" != overlay ] || die "grub: running from a snapshot; restore it or start the normal system first"
     if [ -d /sys/firmware/efi ]; then
       case "$(dpkg --print-architecture)" in amd64) t=x86_64-efi ;; arm64) t=arm64-efi ;; *) die "grub: unsupported architecture" ;; esac
       findmnt /boot/efi >/dev/null || die "grub: /boot/efi is not mounted"
-      grub-install --target="$t" --efi-directory=/boot/efi --bootloader-id=taoci --recheck
+      # --force-extra-removable: also the fallback path (EFI/BOOT/BOOTX64.EFI) for firmware that forgot the entry
+      grub-install --target="$t" --efi-directory=/boot/efi --bootloader-id=taoci --force-extra-removable --recheck
     else
       src="$(findmnt -no SOURCE / | sed 's/\[.*//')"
       disk="$(lsblk -rsno NAME,TYPE "$src" | awk '$2 == "disk" {print $1; exit}')"

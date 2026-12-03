@@ -3,7 +3,7 @@
 set -e
 . /etc/os-release
 case "${1:-help}" in
-  info)    exec fastfetch --logo /usr/share/taoci/logo.txt --logo-color-1 '38;5;173' ;;
+  info)    exec fastfetch --logo /usr/share/taoci/logo.txt --logo-color-1 '38;2;211;58;38' --logo-color-2 '39' ;;
   version)
     case "${2:-}" in
       -s|--short) echo "$VERSION_ID" ;;
@@ -40,6 +40,33 @@ case "${1:-help}" in
   update)
     sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get -y autoremove
     command -v flatpak >/dev/null && flatpak update -y --noninteractive || true ;;
+  kernel)
+    # The Taoci kernel is signed with the Taoci MOK; with Secure Boot on, shim refuses it until that key is
+    # enrolled. The stock signed kernel (linux-image-amd64) stays installed as the fallback.
+    mok=/usr/share/taoci/taoci-mok.der
+    sb_on() { command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; }
+    enrolled() { mokutil --test-key "$mok" 2>&1 | grep -q 'already enrolled'; }
+    enroll() {
+      if ! sb_on; then echo "Secure Boot is off: nothing to enroll."; return 0; fi
+      if enrolled; then echo "The Taoci key is enrolled."; return 0; fi
+      printf 'taoci\ntaoci\n' | sudo mokutil --import "$mok" || return 1
+      echo "Queued. At the next start choose Enroll MOK, Continue, Yes, type the password taoci, then Reboot."
+    }
+    case "${2:-}" in
+      ''|status)
+        echo "running: $(uname -r)"
+        dpkg-query -W -f '${Status} ${Package} ${Version}\n' linux-image-taoci linux-image-amd64 2>/dev/null | sed -n 's/^install ok installed /installed: /p'
+        if sb_on; then enrolled && echo "Secure Boot on, Taoci key enrolled" || echo "Secure Boot on, Taoci key NOT enrolled (taoci kernel enroll)"
+        else echo "Secure Boot off"; fi ;;
+      enroll) enroll ;;
+      taoci)
+        if sb_on && ! enrolled; then
+          enroll && echo "Restart, enroll the key, then run: taoci kernel taoci"; exit 0
+        fi
+        sudo apt-get install -y linux-image-taoci linux-image-amd64 ;;
+      stock) sudo apt-get install -y linux-image-amd64 ;;
+      *) echo "usage: taoci kernel [status|enroll|taoci|stock]" >&2; exit 2 ;;
+    esac ;;
   swap)    swapon --show; command -v zramctl >/dev/null && zramctl || true ;;
   logs)
     n=${2:-50}
@@ -81,9 +108,11 @@ case "${1:-help}" in
     cat <<H
 usage: taoci <command>
   info     system summary with the Taoci logo
-  version  Taoci release, Debian base and kernel (--short: release only)
+  version  Taoci release, base and kernel (--short: release only)
   release-upgrade  move to the newest Taoci release (snapshot first)
   update   upgrade APT and Flatpak packages (asks for your password)
+  kernel [status|enroll|taoci|stock]
+           kernels and Secure Boot key; switch to the Taoci kernel (enrolls the key first)
   swap     show zram/compressed swap
   logs [n] last n lines of the plain-text system log (default 50)
   firmware check and install device firmware updates (fwupd)

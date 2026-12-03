@@ -9,7 +9,7 @@
 #
 # Output: ./out/taoci-gnulinux-amd64[-slim].iso and ./out/<iso>.sha256   (./out is relative to the repo root).
 # Environment: TAOCI_KERNEL_DEBS (dir with kernel/build-kernel.sh output, baked in instead of the Taoci archive's kernel),
-#   TAOCI_KERNEL=debian (Debian's kernel instead of the Taoci kernel), TAOCI_OUT (output dir), TAOCI_ISO_VARIANT=slim (same as --slim), TAOCI_DOCKER (docker command, default: docker)
+#   TAOCI_KERNEL=stock (Debian's kernel instead of the Taoci kernel), TAOCI_OUT (output dir), TAOCI_ISO_VARIANT=slim (same as --slim), TAOCI_DOCKER (docker command, default: docker)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

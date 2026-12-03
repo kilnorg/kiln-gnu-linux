@@ -12,7 +12,7 @@ while [ $# -gt 0 ]; do case "$1" in --rootfs) ROOT="$2"; shift 2;; --iso-tree) I
 fail=0; bad() { echo "FAIL: $*" >&2; fail=1; }
 
 # Lines containing Debian that are fine: attribution, ID_LIKE, upstream codename vars, URLs of deb.debian.org etc.
-ALLOW='DEBIAN_FRONTEND|from Debian|Debian components|calamares-settings-debian|based on Debian|ID_LIKE=|DEBIAN_CODENAME|[a-z.]*debian\.org|Debian-security|debian-archive-keyring|debian-security|Debian [0-9]+|\(Debian\)|/debian|debootstrap|dpkg|[Dd]ebian-'
+ALLOW='DEBIAN_FRONTEND|from Debian|Debian components|calamares-settings-debian|based on Debian|ID_LIKE=|DEBIAN_CODENAME|[a-z.]*debian\.org|Debian-security|debian-archive-keyring|debian-security|Debian [0-9]+|\(Debian\)|/debian|debootstrap|dpkg|[Dd]ebian-|--mode debian'
 scan() {  # dir ; flag Debian mark lines
   grep -rIin --exclude-dir=.git --exclude-dir=tests --exclude='*.md' 'debian' "$1" 2>/dev/null \
     | grep -Eiv "$ALLOW" | grep -Eiv '^\S+:[0-9]+:\s*#' || true
@@ -33,10 +33,17 @@ osr() {  # file
   case "$(v PRETTY_NAME)" in "Taoci GNU/Linux"*) ;; *) bad "$f: PRETTY_NAME must start with Taoci GNU/Linux";; esac
   for k in VERSION_ID HOME_URL SUPPORT_URL BUG_REPORT_URL; do [ -n "$(v $k)" ] || bad "$f: $k unset"; done
   [ "$(v LOGO)" = taoci-logo ] || bad "$f: LOGO must be taoci-logo"
+  if [ -n "$ROOT" ]; then   # the icon LOGO= names must exist (taoci-base ships it)
+    for i in scalable/apps/taoci-logo.svg symbolic/apps/taoci-logo-symbolic.svg 48x48/apps/taoci-logo.png 256x256/apps/taoci-logo.png; do
+      [ -s "$ROOT/usr/share/icons/hicolor/$i" ] || bad "icon hicolor/$i missing (os-release LOGO=taoci-logo)"
+    done
+  fi
   [ -z "$(v CPE_NAME)" ] || bad "$f: CPE_NAME must be unset"
   [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (the Debian testing codename, forky) must be set for third-party repos"
   sed -n 's/^PRETTY_NAME=//p;s/^NAME=//p' "$f" | grep -qi debian && bad "$f: NAME/PRETTY_NAME contain Debian"
 }
+
+[ -s "$PKG/deb/taoci-base/usr/share/icons/hicolor/scalable/apps/taoci-logo.svg" ] || bad "taoci-base: taoci-logo icon missing"
 
 if [ -n "$ROOT" ]; then
   osr "$ROOT/usr/lib/os-release"; osr "$ROOT/etc/os-release"
@@ -54,5 +61,8 @@ if [ -n "$ISO" ]; then
   h=$(scan "$ISO/boot" ; scan "$ISO/isolinux"; scan "$ISO/.disk" 2>/dev/null); h=$(echo "$h" | sed '/^$/d')
   [ -z "$h" ] || { bad "Debian mark in ISO tree boot menus"; echo "$h" | head -10 >&2; }
 fi
+# Secure Boot: taoci-base's copy of the Taoci MOK must be the key the kernel is signed for
+mok="$HERE/../../../../kernel/mok/taoci-mok.der"
+[ ! -f "$mok" ] || cmp -s "$mok" "$PKG/deb/taoci-base/usr/share/taoci/taoci-mok.der" || bad "taoci-base taoci-mok.der differs from kernel/mok/taoci-mok.der"
 [ $fail = 0 ] && echo "branding check OK"
 exit $fail

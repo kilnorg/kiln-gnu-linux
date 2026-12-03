@@ -1,4 +1,4 @@
-// Level 1 only: the release's -security (Debian security fixes) and -updates (Taoci packages) suites.
+// Level 1 only: the release's -security (security fixes from Debian) and -updates (Taoci packages) suites.
 // The release suite itself is frozen. No auto-reboot.
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";

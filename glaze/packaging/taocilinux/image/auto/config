@@ -7,10 +7,13 @@
 set -e
 ARCH="${TAOCI_ARCH:-$(dpkg --print-architecture)}"
 # Kernel: the Taoci kernel on amd64 (linux-image-taoci + linux-headers-taoci from the Taoci archive, or
-# local builds staged in config/packages.chroot); TAOCI_KERNEL=debian uses Debian's linux-image-amd64.
+# local builds staged in config/packages.chroot); TAOCI_KERNEL=stock ships only the stock linux-image-amd64 (Debian).
 case "$ARCH" in
-  amd64) BOOTLOADERS="syslinux,grub-efi"; FLAVOUR=$([ "${TAOCI_KERNEL:-taoci}" = debian ] && echo amd64 || echo taoci) ;;
-  arm64) BOOTLOADERS="grub-efi"; FLAVOUR=arm64 ;;
+  # amd64 ships Debian's signed kernel next to the Taoci kernel: with Secure Boot on and the Taoci MOK not
+  # enrolled yet, it is the entry that boots (live menu, GRUB "Advanced options" after install).
+  amd64) BOOTLOADERS="syslinux,grub-efi"; LINUXPKGS="linux-image linux-headers"
+         FLAVOUR=$([ "${TAOCI_KERNEL:-taoci}" = stock ] && echo amd64 || echo "taoci amd64") ;;
+  arm64) BOOTLOADERS="grub-efi"; FLAVOUR=arm64; LINUXPKGS="linux-image" ;;
   *) echo "unsupported TAOCI_ARCH=$ARCH (amd64 or arm64)" >&2; exit 2 ;;
 esac
 # Packages come only from the Taoci release this image ships (stage.sh writes config/taoci-release from
@@ -42,7 +45,7 @@ lb config noauto \
   --backports false \
   --architectures "$ARCH" \
   --linux-flavours "$FLAVOUR" \
-  --linux-packages "linux-image linux-headers" \
+  --linux-packages "$LINUXPKGS" \
   --archive-areas "main contrib non-free non-free-firmware" \
   --binary-images iso-hybrid \
   --bootloaders "$BOOTLOADERS" \

@@ -8,7 +8,7 @@ import time
 
 from gi.repository import Adw, Gtk
 
-from .common import ToolWindow, button, group, in_thread, run, run_app
+from .common import LISTER, ToolWindow, button, group, helper_cmd, in_thread, run, run_app
 
 
 def booted_snapshot():
@@ -21,10 +21,14 @@ def booted_snapshot():
 
 
 def snapshots():
-    """(list of snapshot dicts newest first, error text). Snapper allows the sudo group to read (taoci-snapshot-setup)."""
+    """(list of snapshot dicts newest first, error text). Snapper is root-only; the read-only lister runs through
+    pkexec without a password for the active user (polkit action org.taoci.tools.snapshots-list)."""
     if not os.path.exists("/etc/snapper/configs/root") and not os.path.isdir("/.snapshots"):
         return None, "Snapshots need the Btrfs layout that the Taoci installer sets up."
-    rc, out = run(["snapper", "--jsonout", "-c", "root", "list", "--disable-used-space"], 30)
+    cmd = helper_cmd(prog=LISTER)
+    if cmd is None:
+        return None, "Cannot read the snapshot list: pkexec is missing."
+    rc, out = run(cmd, 30)
     if rc != 0:
         return None, "Snapper did not answer: " + (out.strip().splitlines() or ["unknown error"])[-1]
     try:
@@ -35,8 +39,13 @@ def snapshots():
     return sorted(snaps, key=lambda s: s["number"], reverse=True), None
 
 
+# The GNOME keys Glaze writes (theme switcher); everything else in dconf (input sources, accessibility) stays.
+GLAZE_KEYS = [("org.gnome.desktop.interface", k) for k in ("color-scheme", "gtk-theme", "icon-theme", "cursor-theme")]
+
+
 def reset_desktop():
-    """Move the Glaze config aside, restore the defaults from /etc/skel, reset GSettings. Returns the backup path."""
+    """Move the Glaze config aside, restore the defaults from /etc/skel, reset Glaze's GSettings keys.
+    Returns the backup path."""
     cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")))
     stamp = time.strftime("%Y%m%d-%H%M%S")
     backup = os.path.join(cfg, f"glaze.before-reset-{stamp}")
@@ -45,8 +54,9 @@ def reset_desktop():
         shutil.move(glaze, backup)
     if os.path.isdir("/etc/skel/.config/glaze"):
         shutil.copytree("/etc/skel/.config/glaze", glaze)
-    if shutil.which("dconf"):
-        subprocess.run(["dconf", "reset", "-f", "/org/gnome/desktop/"], check=False)
+    if shutil.which("gsettings"):
+        for schema, key in GLAZE_KEYS:
+            subprocess.run(["gsettings", "reset", schema, key], check=False)
     return backup
 
 
@@ -72,8 +82,9 @@ class RepairWindow(ToolWindow):
         g.add(r)
         r = Adw.ActionRow(title="Reset desktop settings", subtitle="Panel, wallpaper, theme and shortcuts back to the Taoci defaults")
         r.add_suffix(button("Reset", lambda: self.confirm("Reset desktop settings?", "Your Glaze settings are moved aside "
-                                                           "(kept in ~/.config) and the defaults restored. Log out and in "
-                                                           "afterwards. Files and apps are not touched.", "Reset", self.reset, True)))
+                                                           "(kept in ~/.config) and the defaults restored, with the Taoci "
+                                                           "theme. Log out and in afterwards. Files, apps, keyboard and "
+                                                           "accessibility settings are not touched.", "Reset", self.reset, True)))
         g.add(r)
         self.box.append(g)
 

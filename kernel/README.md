@@ -26,7 +26,8 @@ upload. The scheduler is mainline EEVDF; `patches/series` is where a patch set w
 - `nightly-kernel.sh`: cron entry. Rebuilds when forky's `linux` version or the fragment/patches change.
 - `mok/gen-mok.sh`: one-time Secure Boot key setup, run by the maintainer on their own machine.
 
-Versions: kernel release `<upstream>-taoci` (`7.3.6-taoci`), package version
+Versions: kernel release `<upstream>-<Debian revision>-taoci<N>` (`7.3.6-1-taoci1`; every rebuild gets its own
+`/lib/modules` and installs beside the running kernel), package version
 `<upstream>-<Debian revision>+taoci<N>` (`7.3.6-1+taoci1`). N goes up when only Taoci's config changes.
 
 ## Signing and publishing
@@ -45,11 +46,19 @@ No signing key is on the build host.
 The chain is Microsoft-signed `shim` → Debian-signed GRUB → kernel signed with the Taoci MOK.
 shim only trusts the Taoci kernel after the Taoci certificate (`mok/taoci-mok.der`) is enrolled:
 
-- **Installed system:** the installer runs `mokutil --import` with a one-time password the
-  user chooses. On the next boot, shim's blue MokManager screen asks for it once ("Enroll MOK").
-- **Live ISO with Secure Boot on:** the ISO carries the certificate at `/EFI/taoci/taoci-mok.der`.
-  When shim refuses the kernel, pick "Enroll key from disk" in MokManager and select that file,
-  or turn Secure Boot off for the live session.
+- **Fallback:** amd64 images also ship Debian's signed `linux-image-amd64`. The Taoci kernel is the
+  default; Debian's is in the live boot menu and under GRUB's "Advanced options", so a machine with
+  Secure Boot on always has an entry that boots.
+- **Installed system:** only when `mokutil --sb-state` says Secure Boot is on, the installer queues
+  the certificate (`mokutil --import`) with the one-time password `taoci`. The installer's Secure Boot
+  page (after the summary) and its last slide show the password and the steps. On the next boot,
+  shim's blue MokManager screen asks for it once ("Enroll MOK"). Missed it: boot the Debian kernel
+  entry, run `taoci kernel enroll`, restart.
+- **Moving an existing system to the Taoci kernel:** `taoci kernel taoci`. With Secure Boot on it
+  queues the key first and installs the kernel only once the key is enrolled. Nothing pulls in the
+  Taoci kernel by itself (no package recommends it).
+- **Live ISO with Secure Boot on:** pick the Debian kernel entry, or enroll
+  `/EFI/taoci/taoci-mok.der` with MokManager's "Enroll key from disk".
 - **DKMS modules (NVIDIA, Broadcom):** Debian's `dkms` signs them with a local key
   (`/var/lib/dkms/mok.key`) and asks for it to be enrolled the same way. The Taoci kernel trusts
   enrolled MOK keys for modules (`INTEGRITY_MACHINE_KEYRING`).
@@ -58,12 +67,17 @@ Until `mok/gen-mok.sh` has been run, CI skips the kernel with a warning and Secu
 
 ## In the ISO
 
-`auto/config` uses `--linux-flavours taoci` on amd64, so live-build installs `linux-image-taoci` and
-`linux-headers-taoci` from the Taoci archive. To bake in a local build instead (before it is published):
+`auto/config` uses `--linux-flavours "taoci amd64"` on amd64, so live-build installs
+`linux-image-taoci`/`linux-headers-taoci` from the Taoci archive and Debian's signed
+`linux-image-amd64`/`linux-headers-amd64` as the Secure Boot fallback. To bake in a local build instead (before it is published):
 
 ```bash
-TAOCI_KERNEL_DEBS=/srv/mirrors/build/kernel/out/7.3.6-taoci_7.3.6-1+taoci1 build/x86/build-iso.sh
+TAOCI_KERNEL_DEBS=/srv/mirrors/build/kernel/out/7.3.6-1-taoci1_7.3.6-1+taoci1 build/x86/build-iso.sh
 ```
 
-`TAOCI_KERNEL=debian` builds with Debian's `linux-image-amd64` instead. The installer queues the MOK
-(`mokutil --import`, one-time password `taoci`) when `mok/taoci-mok.der` exists.
+`TAOCI_KERNEL=stock` builds with Debian's `linux-image-amd64` only. A local build is not MOK-signed
+(CI signs published builds; `stage.sh` warns): with Secure Boot on, such an image boots only the
+Debian kernel entry.
+
+Staging: `publish-incoming.sh` signs `SHA256SUMS` with the build host's OpenSSH key
+(`~/.taoci-stage-key`, namespace `taoci-stage`); taoci-apt CI verifies it against the pinned key.

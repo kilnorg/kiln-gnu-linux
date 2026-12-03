@@ -1,9 +1,6 @@
-# Taoci GNU/Linux releases are frozen snapshots: Taoci's packages stay in charge even if Debian's own
-# sources are added later, and unstable or experimental are never mixed in.
-Package: *
-Pin: release o=Taoci
-Pin-Priority: 700
-
+# Taoci GNU/Linux installs from its frozen release on repo.taocilinux.org/taoci only. If other sources are
+# added, packages compete at the default priority: Taoci builds carry a taoci version suffix, so the higher
+# version wins and nothing newer is shadowed. Unstable and experimental are never mixed in.
 Package: *
 Pin: release a=unstable
 Pin-Priority: -1

@@ -1,13 +1,12 @@
 Package: taoci-tuning
-Version: 26.12-1
+Version: 26.12-2
 Section: admin
 Priority: optional
 Architecture: all
 Maintainer: Taoci GNU/Linux <packages@taocilinux.org>
 Depends: systemd-zram-generator
-Recommends: linux-image-taoci
-Breaks: taoci-base (<< 26.11-13)
-Replaces: taoci-base (<< 26.11-13)
+Breaks: taoci-base (<< 26.11-14)
+Replaces: taoci-base (<< 26.11-14)
 Description: Taoci GNU/Linux responsiveness and low-memory defaults
  Compressed swap in RAM (zram, zstd, half of memory up to 8 GiB) with the
  matching vm.* settings, the multi-gen LRU with a 1 s working-set

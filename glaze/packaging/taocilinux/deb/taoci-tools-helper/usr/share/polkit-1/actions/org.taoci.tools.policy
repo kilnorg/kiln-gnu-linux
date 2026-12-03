@@ -10,8 +10,18 @@
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">@helper@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/taoci-tools/taoci-tools-helper</annotate>
+  </action>
+  <action id="org.taoci.tools.snapshots-list">
+    <description>List system snapshots</description>
+    <message>Taoci Snapshots &amp; Repair needs to read the list of system snapshots.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/taoci-tools/taoci-snapshots-list</annotate>
   </action>
 </policyconfig>

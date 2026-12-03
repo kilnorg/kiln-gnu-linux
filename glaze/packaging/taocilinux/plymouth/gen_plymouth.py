@@ -13,7 +13,7 @@ and in ~/fedeos/brand/taoci/:
     taoci-boot-animated-dark.svg / -light.svg   SMIL preview of the same motion (no JS)
 
 The motion (identical in all three forms, from one TIMELINE below):
-  0.00-0.70 s  outer terracotta arch slides up 36 px and fades in (ease-out-back, small settle)
+  0.00-0.70 s  outer red brush arch slides up 36 px and fades in (ease-out-back, small settle)
   0.22-0.95 s  inner arch slides up 56 px and fades in (same easing, later = paper layer on top)
   0.95 s ...   calm loop: the arch's counter glows like an ember (opacity 0.10..0.55, 2.8 s period,
                sine), the progress bar eases toward the real boot progress
@@ -26,6 +26,7 @@ Needs rsvg-convert. Stdlib only. Nothing here installs anything.
 """
 import argparse
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -34,10 +35,21 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRAND = os.path.expanduser("~/fedeos/brand/taoci")
 
-TERRA, INK, CREAM, CHAR = "#D97757", "#2B2926", "#FAF9F5", "#1F1E1C"
-OUTER = "M28 228V120a100 100 0 0 1 200 0v108zM60 228V120a68 68 0 0 1 136 0v108z"
-INNER = "M82 228V124a46 46 0 0 1 92 0v104zM110 228V128a18 18 0 0 1 36 0v100z"
-EMBER = "M110 228V128a18 18 0 0 1 36 0v100z"
+TERRA, INK, CREAM, CHAR = "#D33A26", "#2B2926", "#FAF9F5", "#1F1E1C"   # TERRA: brand red
+
+
+def _brush_paths():
+    """Outer (red) and inner (ink) stroke of the brush symbol, brand/taoci/taoci-brush-symbol.svg (viewBox 256)."""
+    src = os.path.join(HERE, "..", "..", "..", "..", "brand", "taoci", "taoci-brush-symbol.svg")
+    paths = re.findall(r'<path[^>]*\bd="([^"]+)"', open(src).read())
+    if len(paths) != 2:
+        sys.exit(f"{src}: expected 2 paths (outer, inner), found {len(paths)}")
+    return paths
+
+
+OUTER, INNER = _brush_paths()
+EMBER = INNER   # the ember is a soft red halo around the inner stroke (EMBER_STROKE), drawn under it
+EMBER_STROKE = 'stroke="#D33A26" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"'
 
 SCHEMES = {
     #        background, inner arch, track,     text
@@ -101,9 +113,9 @@ def rsvg(svg_text, dst, w=None, h=None):
     subprocess.run(cmd, input=svg_text.encode(), check=True)
 
 
-def piece_svg(d, fill):
+def piece_svg(d, fill, extra=""):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="{PIECE}" height="{PIECE}">'
-            f'<path fill="{fill}" fill-rule="evenodd" d="{d}"/></svg>')
+            f'<path fill="{fill}" fill-rule="evenodd" {extra} d="{d}"/></svg>')
 
 
 def solid_svg(fill, w=8, h=8, r=0):
@@ -299,10 +311,13 @@ def frame_svg(t, scheme, size=200, w=None, h=None, fade=1.0, progress=None):
     ox = (W - size) / 2
     oy = (H - size) / 2 if not h else H * 0.42 - size / 2
     body = [f'<rect width="{W}" height="{H}" fill="{bg}"/>' if h else ""]
-    g = lambda dy, op, d, fill: (f'<path transform="translate({ox:.2f} {oy + dy * unit:.2f}) scale({s:.4f})" '
-                                 f'fill="{fill}" fill-rule="evenodd" fill-opacity="{op * fade:.3f}" d="{d}"/>')
+    g = lambda dy, op, d, fill, extra="": (f'<path transform="translate({ox:.2f} {oy + dy * unit:.2f}) scale({s:.4f})" '
+                                           f'fill="{fill}" fill-rule="evenodd" fill-opacity="{op * fade:.3f}" '
+                                           f'{extra} stroke-opacity="{op * fade:.3f}" d="{d}"/>' if extra else
+                                           f'<path transform="translate({ox:.2f} {oy + dy * unit:.2f}) scale({s:.4f})" '
+                                           f'fill="{fill}" fill-rule="evenodd" fill-opacity="{op * fade:.3f}" d="{d}"/>')
     body.append(g(o_dy, o_op, OUTER, TERRA))
-    body.append(g(0, e, EMBER, TERRA))
+    body.append(g(0, e, EMBER, TERRA, EMBER_STROKE))
     body.append(g(i_dy, i_op, INNER, inner_c))
     if progress is not None:
         bw, bh = size * 1.2, max(2, 3 * unit)
@@ -346,7 +361,7 @@ def smil_svg(scheme):
         f'<rect width="{W}" height="{H}" fill="{bg}"/>',
         '<g class="m">',
         arch(OUTER, TERRA, OUTER_DY, OUTER_T[0], OUTER_T[1]),
-        f'<g transform="translate({ox} {oy})"><path transform="scale({s:.4f})" fill="{TERRA}" d="{EMBER}" opacity="0">'
+        f'<g transform="translate({ox} {oy})"><path transform="scale({s:.4f})" fill="{TERRA}" {EMBER_STROKE} d="{EMBER}" opacity="0">'
         f'<animate attributeName="opacity" values="{EMBER_MIN};{EMBER_MAX};{EMBER_MIN}" begin="{i1}s" '
         f'dur="{EMBER_PERIOD}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" '
         f'keySplines="0.37 0 0.63 1;0.37 0 0.63 1"/></path></g>',
@@ -390,7 +405,7 @@ def main():
         os.makedirs(d, exist_ok=True)
         rsvg(piece_svg(OUTER, TERRA), os.path.join(d, "outer.png"))
         rsvg(piece_svg(INNER, inner_c), os.path.join(d, "inner.png"))
-        rsvg(piece_svg(EMBER, TERRA), os.path.join(d, "ember.png"))
+        rsvg(piece_svg(EMBER, TERRA, EMBER_STROKE), os.path.join(d, "ember.png"))
         rsvg(solid_svg(track), os.path.join(d, "track.png"))
         rsvg(solid_svg(TERRA), os.path.join(d, "fill.png"))
         br, bgg, bb = rgbf(bg)

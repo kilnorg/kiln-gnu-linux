@@ -1,5 +1,5 @@
 /* Taoci GNU/Linux installer slideshow (Calamares slideshowAPI 2).
- * Glaze Clay look: paper background, ink text, terracotta accents. Text only plus the Taoci logo, no external assets. */
+ * Glaze Clay look: paper background, ink text, red accents. Text only plus the Taoci logo, no external assets. */
 import QtQuick 2.15
 import calamares.slideshow 1.0
 
@@ -8,7 +8,7 @@ Presentation {
 
     readonly property color paper: "#F5F2EA"
     readonly property color ink: "#2B2926"
-    readonly property color terracotta: "#D97757"
+    readonly property color accent: "#D33A26"
     readonly property color line: "#CFC6B4"
 
     function nextSlide() { presentation.goToNextSlide(); }
@@ -52,7 +52,7 @@ Presentation {
 
             Image {
                 id: mark
-                source: "logo.png"
+                source: "symbol.png"
                 width: 64; height: 64
                 fillMode: Image.PreserveAspectFit
                 anchors.left: parent.left
@@ -75,7 +75,7 @@ Presentation {
             Rectangle {
                 id: rule
                 height: 3; width: 48
-                color: presentation.terracotta
+                color: presentation.accent
                 anchors.left: parent.left
                 anchors.top: mark.bottom
                 anchors.margins: 24
@@ -95,20 +95,20 @@ Presentation {
     }
 
     TaociSlide {
-        heading: "Welcome to Taoci GNU/Linux"
-        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: rolling on Debian testing, with the Taoci kernel and the Glaze desktop."
+        heading: "Installing Taoci GNU/Linux"
+        body: "This is the same system you tried in the live session, based on Debian testing, with the Glaze desktop. The installer is copying it to your disk now."
     }
     TaociSlide {
-        heading: "Glaze, your desktop"
-        body: "Start menu, taskbar and windows you already know, in a flat cut-paper look. Change themes, the panel and the wallpaper in Glaze Settings."
+        heading: "The Glaze desktop"
+        body: "Open apps from the Start menu and switch between them on the taskbar. Glaze Settings changes the theme, the taskbar and the wallpaper."
     }
     TaociSlide {
-        heading: "Apps included"
-        body: "Taoci Files, Terminal, Text, Viewer, Calculator, Monitor and Firefox are ready to use. More apps come from the Taoci and Debian repositories (apt) and Flathub through the Taoci Store."
+        heading: "Apps"
+        body: "Firefox and the Taoci apps are installed: Files, Terminal, Text, Viewer, Calculator and Monitor. Get more in the Taoci Store, which installs from Debian and Flathub, or with apt."
     }
     TaociSlide {
         heading: "After the restart"
-        body: "Log in on the first console with the user you just created: Glaze starts by itself. Your user can run administrative commands with sudo."
+        body: "Log in on the first console with the account you just created and Glaze starts. That account can use sudo. With Secure Boot on, a blue MOK screen comes first: Enroll MOK, Continue, Yes, password taoci, Reboot."
     }
 
     function onActivate() {
