@@ -95,20 +95,20 @@ Presentation {
     }
 
     TaociSlide {
-        heading: "Welcome to Taoci GNU/Linux"
-        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: Debian underneath, the Glaze desktop on top."
+        heading: "Installing Taoci GNU/Linux"
+        body: "This is the same system you tried in the live session, Debian with the Glaze desktop. Copying it to your disk takes a few minutes."
     }
     TaociSlide {
-        heading: "Glaze, your desktop"
-        body: "Start menu, taskbar and windows you already know, in a flat cut-paper look. Change themes, the panel and the wallpaper in Glaze Settings."
+        heading: "The Glaze desktop"
+        body: "Open apps from the Start menu and switch between them on the taskbar. Glaze Settings changes the theme, the taskbar and the wallpaper."
     }
     TaociSlide {
-        heading: "Apps included"
-        body: "Taoci Files, Terminal, Text, Viewer, Calculator, Monitor and Firefox are ready to use. More apps come from Debian (apt) and Flathub through the Taoci Store."
+        heading: "Apps"
+        body: "Firefox and the Taoci apps are installed: Files, Terminal, Text, Viewer, Calculator and Monitor. Get more in the Taoci Store, which installs from Debian and Flathub, or with apt."
     }
     TaociSlide {
         heading: "After the restart"
-        body: "Log in on the first console with the user you just created: Glaze starts by itself. Your user can run administrative commands with sudo."
+        body: "Log in on the first console with the account you just created and Glaze starts. That account can use sudo."
     }
 
     function onActivate() {
