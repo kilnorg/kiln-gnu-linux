@@ -1,4 +1,4 @@
-/* Taoci GNU/Linux installer: Glaze Clay look (paper #F5F2EA, ink #2B2926, terracotta #D97757, border #CFC6B4).
+/* Taoci GNU/Linux installer: Glaze Clay look (paper #F5F2EA, ink #2B2926, red #D33A26, border #CFC6B4).
    Flat cut paper: 1px ink-ish borders, small radius, hard offset instead of blurred shadows. */
 
 QWidget {
@@ -39,12 +39,12 @@ QPushButton:pressed {
     background-color: #E4DCCB;
 }
 QPushButton:default, QPushButton#view-button-next, QPushButton#view-button-install {
-    background-color: #D97757;
+    background-color: #D33A26;
     color: #FFFFFF;
-    border: 1px solid #A8573C;
+    border: 1px solid #A62C1C;
 }
 QPushButton:default:hover, QPushButton#view-button-next:hover {
-    background-color: #C9684A;
+    background-color: #BC3220;
 }
 QPushButton:disabled {
     color: #9A9386;
@@ -58,11 +58,11 @@ QLineEdit, QComboBox, QSpinBox, QListView, QTreeView, QTableView, QTextBrowser, 
     border: 1px solid #CFC6B4;
     border-radius: 5px;
     padding: 3px 6px;
-    selection-background-color: #D97757;
+    selection-background-color: #D33A26;
     selection-color: #FFFFFF;
 }
 QLineEdit:focus, QComboBox:focus, QListView:focus, QTreeView:focus {
-    border: 1px solid #D97757;
+    border: 1px solid #D33A26;
 }
 
 QCheckBox::indicator, QRadioButton::indicator {
@@ -78,7 +78,7 @@ QProgressBar {
     color: #2B2926;
 }
 QProgressBar::chunk {
-    background-color: #D97757;
+    background-color: #D33A26;
     border-radius: 4px;
 }
 

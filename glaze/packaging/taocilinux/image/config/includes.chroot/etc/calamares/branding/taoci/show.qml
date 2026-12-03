@@ -1,5 +1,5 @@
 /* Taoci GNU/Linux installer slideshow (Calamares slideshowAPI 2).
- * Glaze Clay look: paper background, ink text, terracotta accents. Text only plus the Taoci logo, no external assets. */
+ * Glaze Clay look: paper background, ink text, red accents. Text only plus the Taoci logo, no external assets. */
 import QtQuick 2.15
 import calamares.slideshow 1.0
 
@@ -8,7 +8,7 @@ Presentation {
 
     readonly property color paper: "#F5F2EA"
     readonly property color ink: "#2B2926"
-    readonly property color terracotta: "#D97757"
+    readonly property color accent: "#D33A26"
     readonly property color line: "#CFC6B4"
 
     function nextSlide() { presentation.goToNextSlide(); }
@@ -52,7 +52,7 @@ Presentation {
 
             Image {
                 id: mark
-                source: "logo.png"
+                source: "symbol.png"
                 width: 64; height: 64
                 fillMode: Image.PreserveAspectFit
                 anchors.left: parent.left
@@ -75,7 +75,7 @@ Presentation {
             Rectangle {
                 id: rule
                 height: 3; width: 48
-                color: presentation.terracotta
+                color: presentation.accent
                 anchors.left: parent.left
                 anchors.top: mark.bottom
                 anchors.margins: 24
@@ -96,7 +96,7 @@ Presentation {
 
     TaociSlide {
         heading: "Welcome to Taoci GNU/Linux"
-        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: Debian 13 underneath, the Glaze desktop on top."
+        body: "Taoci is copying itself to your disk. It is the same system you have been trying in the live session: Debian underneath, the Glaze desktop on top."
     }
     TaociSlide {
         heading: "Glaze, your desktop"
