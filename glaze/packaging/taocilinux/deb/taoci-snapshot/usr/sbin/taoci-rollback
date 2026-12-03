@@ -1,0 +1,48 @@
+#!/bin/sh
+# taoci-rollback N: make Snapper snapshot N the system from the next boot on.
+# The current system subvolume @ is kept as @rollback-<date>; the two newest are kept, older ones deleted. Works from the normal system and from a snapshot booted
+# through the GRUB "Taoci snapshots" menu. Needs the Taoci layout (@ and @snapshots
+# at the top of the Btrfs volume).
+set -eu
+die() { echo "taoci-rollback: $*" >&2; exit 1; }
+n=${1:-}
+case "$n" in ''|*[!0-9]*) die "usage: taoci-rollback <snapshot number> (see: snapper list)";; esac
+[ "$(id -u)" = 0 ] || die "run as root"
+# /boot must be inside @ so that the restored system boots its own kernels. A separate /boot partition keeps
+# the current kernels and initramfs, which would not match the modules in the snapshot.
+[ -z "$(findmnt -no TARGET /boot 2>/dev/null)" ] || die "/boot is a separate partition: the snapshot's kernels would not be the ones that boot. Not supported."
+dev=$(findmnt -no SOURCE /.snapshots 2>/dev/null | sed 's/\[.*//') || true
+[ -n "$dev" ] || die "/.snapshots is not mounted"
+top=$(mktemp -d /run/taoci-rollback.XXXXXX)
+mount -o subvolid=5 "$dev" "$top" || { rmdir "$top"; die "cannot mount the Btrfs top level of $dev"; }
+trap 'umount "$top"; rmdir "$top"' EXIT
+[ -d "$top/@" ] && [ -d "$top/@snapshots" ] || die "not the Taoci layout (@, @snapshots) on $dev"
+snap="$top/@snapshots/$n/snapshot"
+[ -d "$snap" ] || die "snapshot $n does not exist"
+desc=$(sed -n 's:.*<description>\(.*\)</description>.*:\1:p' "$top/@snapshots/$n/info.xml" 2>/dev/null | head -1)
+old="@rollback-$(date +%Y%m%d-%H%M%S)"
+mv "$top/@" "$top/$old"
+if ! btrfs subvolume snapshot "$snap" "$top/@" >/dev/null; then
+  mv "$top/$old" "$top/@"; die "snapshot failed; nothing changed"
+fi
+# Boot loader files must match what is installed in the disk's boot area. On BIOS, core.img in the MBR gap
+# was written by the last grub-install, which ran in the system just set aside, not in the snapshot: give
+# the restored system that system's GRUB modules (i386-pc; x86_64-efi for an unsigned GRUB).
+for p in i386-pc x86_64-efi; do
+  if [ -d "$top/$old/boot/grub/$p" ]; then
+    rm -rf "$top/@/boot/grub/$p.taoci-new" && cp -a "$top/$old/boot/grub/$p" "$top/@/boot/grub/$p.taoci-new" &&
+      rm -rf "$top/@/boot/grub/$p" && mv "$top/@/boot/grub/$p.taoci-new" "$top/@/boot/grub/$p" ||
+      echo "taoci-rollback: warning: could not copy GRUB $p modules; run grub-install after the reboot" >&2
+  fi
+done
+# Keep the two newest set-aside systems, delete older ones.
+ls -d "$top"/@rollback-* 2>/dev/null | sort -r | tail -n +3 | while read -r r; do
+  # --recursive: systemd and container tools create nested subvolumes (var/lib/machines, portables).
+  if btrfs subvolume delete --recursive "$r" >/dev/null 2>&1 || btrfs subvolume delete "$r" >/dev/null; then
+    echo "deleted old $(basename "$r")"
+  else
+    echo "taoci-rollback: warning: could not delete $(basename "$r") (nested subvolumes?); delete it by hand" >&2
+  fi
+done
+echo "Snapshot $n${desc:+ ($desc)} is the system from the next boot on."
+echo "The previous system is kept as subvolume $old. Reboot now."

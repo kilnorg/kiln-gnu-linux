@@ -14,6 +14,11 @@ mkdir -p "$INC/usr/local" "$INC/usr/share/plymouth/themes" "$INC/etc/skel/.confi
 echo "== Taoci base defaults"
 mkdir -p "$INC/usr/share/taoci"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-base" "$INC/usr/share/taoci/taoci-base.deb"
+dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-snapshot" "$INC/usr/share/taoci/taoci-snapshot.deb"
+# live-build trusts the Taoci archive key for config/archives/taoci.list.chroot (ASCII-armoured, from taoci-base's keyring)
+gpg --batch --no-default-keyring --keyring "$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg" \
+  --export --armor > "$HERE/config/archives/taoci.key.chroot"
+grep -q "BEGIN PGP PUBLIC KEY BLOCK" "$HERE/config/archives/taoci.key.chroot" || { echo "could not export the Taoci archive key" >&2; exit 1; }
 
 echo "== Taoci apps: all of $LOCAL_SRC (build-all.sh installs only Taoci apps there; ~26 MB)"
 rsync -a --exclude 'bin/fede-*' --exclude 'include' --exclude '*.la' --exclude 'share/man' "$LOCAL_SRC/" "$INC/usr/local/"
