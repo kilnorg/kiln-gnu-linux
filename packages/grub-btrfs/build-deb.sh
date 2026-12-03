@@ -5,7 +5,7 @@
 # Environment: GRUB_BTRFS_TAG (default below), TAOCI_DOCKER.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TAG="${GRUB_BTRFS_TAG:-4.14}"
+TAG="${GRUB_BTRFS_TAG:-v4.14}"
 if [ "${1:-}" != --in-container ]; then
   OUT="$(mkdir -p "${1:-out-grub-btrfs}" && cd "${1:-out-grub-btrfs}" && pwd)"
   "${TAOCI_DOCKER:-docker}" run --rm -v "$HERE":/pkg:ro -v "$OUT":/out -e TAG="$TAG" \
@@ -34,7 +34,7 @@ mkdir -p "$D/DEBIAN"
 printf '/etc/default/grub-btrfs/config\n' > "$D/DEBIAN/conffiles"
 cat > "$D/DEBIAN/control" <<CTL
 Package: grub-btrfs
-Version: ${TAG}-1taoci1
+Version: ${TAG#v}-1taoci1
 Architecture: all
 Section: admin
 Priority: optional
@@ -59,7 +59,7 @@ if [ "$1" = remove ]; then systemctl disable --now grub-btrfsd.service >/dev/nul
 SH
 chmod 755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm"
 rm -f /out/*.deb /out/SHA256SUMS
-dpkg-deb --root-owner-group -Zxz --build "$D" "/out/grub-btrfs_${TAG}-1taoci1_all.deb" >/dev/null
+dpkg-deb --root-owner-group -Zxz --build "$D" "/out/grub-btrfs_${TAG#v}-1taoci1_all.deb" >/dev/null
 ( cd /out && sha256sum -- *.deb > SHA256SUMS )
 chown -R "$HOST_UID:$HOST_GID" /out
 ls /out
