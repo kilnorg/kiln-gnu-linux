@@ -12,10 +12,16 @@ root=${KERNEL_ROOT:-/srv/iso/kernel}
 keep=${KERNEL_KEEP:-3}
 [ -f "$src/SHA256SUMS" ] && [ -f "$src/build.json" ] || { echo "publish: $src is not a kernel build" >&2; exit 1; }
 (cd "$src" && sha256sum -c --quiet SHA256SUMS)
+# Sign SHA256SUMS with the build host's staging key (OpenSSH, namespace taoci-stage). taoci-apt CI pins
+# its public half (keys/stage-allowed-signers) and refuses unsigned or foreign checksum lists.
+key=${TAOCI_STAGE_KEY:-$HOME/.taoci-stage-key}
+[ -f "$key" ] || { echo "no staging key $key; create it once: ssh-keygen -t ed25519 -N '' -C taoci-build-host -f $key" >&2; exit 1; }
 name=$(basename "$src")
 mkdir -p "$root"
 rm -rf "$root/.incoming-$name"
 cp -r "$src" "$root/.incoming-$name"        # dot dirs are hidden by nginx
+rm -f "$root/.incoming-$name/SHA256SUMS.sig"
+ssh-keygen -q -Y sign -f "$key" -n taoci-stage "$root/.incoming-$name/SHA256SUMS"   # writes SHA256SUMS.sig
 rm -rf "$root/$name"; mv "$root/.incoming-$name" "$root/$name"
 printf '%s\n' "$name" > "$root/.latest" && mv "$root/.latest" "$root/latest"
 ls -1d "$root"/[0-9]*_* 2>/dev/null | sort -V -r | tail -n +"$((keep + 1))" | xargs -r rm -rf --

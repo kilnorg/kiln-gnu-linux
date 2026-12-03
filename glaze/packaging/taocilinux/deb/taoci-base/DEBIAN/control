@@ -1,13 +1,13 @@
 Package: taoci-base
-Version: 26.11-13
+Version: 26.11-14
 Section: admin
 Priority: optional
 Architecture: all
 Maintainer: Taoci GNU/Linux
-Depends: base-files, ca-certificates
+Depends: base-files, ca-certificates, taoci-tuning
 Conflicts: kiln-base
 Replaces: kiln-base
-Recommends: taoci-tuning, unattended-upgrades, flatpak, fastfetch, earlyoom, fwupd, command-not-found, plocate, rsyslog
+Recommends: unattended-upgrades, flatpak, fastfetch, earlyoom, fwupd, command-not-found, plocate, rsyslog
 Description: Taoci GNU/Linux release identity and desktop defaults
  Records the Taoci distribution identity and selects the portal backends
  for the Glaze desktop. Adds automatic Debian security

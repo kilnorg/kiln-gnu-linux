@@ -61,5 +61,8 @@ if [ -n "$ISO" ]; then
   h=$(scan "$ISO/boot" ; scan "$ISO/isolinux"; scan "$ISO/.disk" 2>/dev/null); h=$(echo "$h" | sed '/^$/d')
   [ -z "$h" ] || { bad "Debian mark in ISO tree boot menus"; echo "$h" | head -10 >&2; }
 fi
+# Secure Boot: taoci-base's copy of the Taoci MOK must be the key the kernel is signed for
+mok="$HERE/../../../../kernel/mok/taoci-mok.der"
+[ ! -f "$mok" ] || cmp -s "$mok" "$PKG/deb/taoci-base/usr/share/taoci/taoci-mok.der" || bad "taoci-base taoci-mok.der differs from kernel/mok/taoci-mok.der"
 [ $fail = 0 ] && echo "branding check OK"
 exit $fail

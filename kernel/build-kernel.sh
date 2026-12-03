@@ -13,7 +13,7 @@
 #   linux-image-taoci_<pkgver>_amd64.deb      (meta: always the newest Taoci kernel)
 #   linux-headers-taoci_<pkgver>_amd64.deb    (meta)
 #   SHA256SUMS, build.json, dkms.log
-# <krel> is <upstream>-taoci (e.g. 7.3.6-taoci); <pkgver> is <upstream>-<debian rev>+taoci<N>.
+# <krel> is <upstream>-<debian rev>-taoci<N> (e.g. 7.3.6-1-taoci1); <pkgver> is <upstream>-<debian rev>+taoci<N>.
 # Environment: TAOCI_KWORK (work dir, default /srv/mirrors/build/kernel/work or ~/kernel-work),
 #   TAOCI_KOUT (output, default <work>/../out), TAOCI_DOCKER (default docker).
 set -euo pipefail
@@ -69,7 +69,11 @@ cd "$W/src"
 UPVER="$(make -s kernelversion)"
 DEBREV="${SRCVER##*-}"
 PKGVER="${UPVER}-${DEBREV}+taoci${REV}"
-KREL="${UPVER}-taoci"
+# The release names the ABI: a rebuild (new Debian revision or Taoci rev) installs beside the running kernel
+# instead of overwriting its /lib/modules with modules signed by a key that kernel does not trust.
+DEBREV_ID="$(printf '%s' "$DEBREV" | tr -c 'a-z0-9.+' '.')"
+KLOCAL="-${DEBREV_ID}-taoci${REV}"
+KREL="${UPVER}${KLOCAL}"
 
 # ---- 2. Debian's amd64 config, from the matching linux-image package
 IMGPKG="$(apt-cache depends linux-image-amd64 2>/dev/null | awk '/Depends: linux-image-[0-9]/{print $2; exit}')"
@@ -96,6 +100,7 @@ done
 
 # ---- 4. config: Debian + Taoci fragment, and prove every fragment line survived
 scripts/kconfig/merge_config.sh -m .config "$K/config/taoci.config" >/dev/null
+scripts/config --set-str LOCALVERSION "$KLOCAL"
 make -s olddefconfig
 missing=0
 while IFS= read -r line; do

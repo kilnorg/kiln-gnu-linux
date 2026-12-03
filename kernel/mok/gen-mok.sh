@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-time, maintainer only: create the Taoci Secure Boot MOK (Machine Owner Key).
-# Run it on your own machine, never on ari-mirror or another shared host.
+# Run it on your own machine, never on the build host or another shared machine.
 #
 #   kernel/mok/gen-mok.sh
 #
@@ -18,10 +18,10 @@ command -v openssl >/dev/null || { echo "openssl missing" >&2; exit 1; }
 command -v gh >/dev/null || { echo "gh (GitHub CLI) missing" >&2; exit 1; }
 [ -e "$dir/taoci-mok.crt" ] && { echo "$dir/taoci-mok.crt exists: refusing to replace an enrolled key" >&2; exit 1; }
 # A key without a certificate is left over from a failed run: reuse it.
-keyarg="-newkey rsa:2048 -keyout $dir/taoci-mok.key"
-[ -e "$dir/taoci-mok.key" ] && keyarg="-key $dir/taoci-mok.key"
+if [ -e "$dir/taoci-mok.key" ]; then set -- -key "$dir/taoci-mok.key"
+else set -- -newkey rsa:2048 -keyout "$dir/taoci-mok.key"; fi
 umask 077; mkdir -p "$dir"
-openssl req -new -x509 $keyarg -nodes -sha256 -days 3650 -subj "/CN=Taoci GNU\/Linux Secure Boot (MOK)/O=Taoci GNU\/Linux" \
+openssl req -new -x509 "$@" -nodes -sha256 -days 3650 -subj "/CN=Taoci GNU\/Linux Secure Boot (MOK)/O=Taoci GNU\/Linux" \
   -addext "extendedKeyUsage=codeSigning,1.3.6.1.4.1.2312.16.1.2" -addext "basicConstraints=critical,CA:FALSE" \
   -out "$dir/taoci-mok.crt"
 gh secret set MOK_KEY -R taocilinux/taoci-apt < "$dir/taoci-mok.key"
