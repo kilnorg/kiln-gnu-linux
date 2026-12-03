@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs in binary/ after live-build wrote boot/grub/grub.cfg (BIOS and UEFI menus). Replaces the
+# "#taoci-other-kernels" line with a submenu holding one entry per stock (Debian-signed) kernel, booted with
+# the same options as the first live entry. No stock kernel on the image: the line is just removed.
+set -e
+cfg=boot/grub/grub.cfg
+[ -f "$cfg" ] && grep -q '^#taoci-other-kernels$' "$cfg" || exit 0
+args=$(sed -n 's|^[[:space:]]*linux[[:space:]][[:space:]]*/live/vmlinuz-[^[:space:]]*||p' "$cfg" | head -1)
+menu=$(mktemp)
+for k in live/vmlinuz-*; do
+  [ -f "$k" ] || continue
+  v=${k#live/vmlinuz-}
+  case "$v" in *-taoci|*-taoci[0-9]*) continue ;; esac
+  [ -f "live/initrd.img-$v" ] || continue
+  printf '\tmenuentry "Live, stock kernel %s (Secure Boot without the Taoci key)" {\n\t\tlinux /%s%s\n\t\tinitrd /live/initrd.img-%s\n\t}\n' \
+    "$v" "$k" "$args" "$v" >> "$menu"
+done
+if [ -s "$menu" ]; then
+  { echo 'submenu "Other kernels (Secure Boot: use the stock kernel)" {'; cat "$menu"; echo '}'; } > "$menu.full"
+  sed -i -e "/^#taoci-other-kernels\$/r $menu.full" -e '/^#taoci-other-kernels$/d' "$cfg"
+else
+  sed -i '/^#taoci-other-kernels$/d' "$cfg"
+fi
+rm -f "$menu" "$menu.full"

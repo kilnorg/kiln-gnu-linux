@@ -39,7 +39,7 @@ osr() {  # file
     done
   fi
   [ -z "$(v CPE_NAME)" ] || bad "$f: CPE_NAME must be unset"
-  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (trixie) must be kept for third-party repos"
+  [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (the Debian testing codename, forky) must be set for third-party repos"
   sed -n 's/^PRETTY_NAME=//p;s/^NAME=//p' "$f" | grep -qi debian && bad "$f: NAME/PRETTY_NAME contain Debian"
 }
 
@@ -61,5 +61,8 @@ if [ -n "$ISO" ]; then
   h=$(scan "$ISO/boot" ; scan "$ISO/isolinux"; scan "$ISO/.disk" 2>/dev/null); h=$(echo "$h" | sed '/^$/d')
   [ -z "$h" ] || { bad "Debian mark in ISO tree boot menus"; echo "$h" | head -10 >&2; }
 fi
+# Secure Boot: taoci-base's copy of the Taoci MOK must be the key the kernel is signed for
+mok="$HERE/../../../../kernel/mok/taoci-mok.der"
+[ ! -f "$mok" ] || cmp -s "$mok" "$PKG/deb/taoci-base/usr/share/taoci/taoci-mok.der" || bad "taoci-base taoci-mok.der differs from kernel/mok/taoci-mok.der"
 [ $fail = 0 ] && echo "branding check OK"
 exit $fail

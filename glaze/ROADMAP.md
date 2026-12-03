@@ -2,7 +2,7 @@
 
 ## Taoci niche plan
 
-Taoci GNU/Linux is Debian 13 made Windows-familiar, phone-to-desktop convergent
+Taoci GNU/Linux is a Debian testing-based distribution made Windows-familiar, phone-to-desktop convergent
 (TilesDE on the phone, Glaze when docked, one compositor), with Mint-style
 first-party tools, a `fresh` channel newer than Debian stable, and first-class
 proprietary drivers (Taoci-packaged Nvidia 580/595, signed modules, offline ISO payload).

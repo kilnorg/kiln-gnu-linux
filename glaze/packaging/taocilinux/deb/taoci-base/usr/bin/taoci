@@ -8,6 +8,48 @@ case "${1:-help}" in
   update)
     sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get -y autoremove
     command -v flatpak >/dev/null && flatpak update -y --noninteractive || true ;;
+  kernel)
+    # The Taoci kernel (amd64) is signed with the Taoci MOK; with Secure Boot on, shim refuses it until that
+    # key is enrolled. The stock signed kernel stays installed as the fallback. The choice is kept in
+    # /etc/taoci/kernel (auto, taoci, stock) and applied to GRUB by /usr/lib/taoci/kernel-default.
+    mok=/usr/share/taoci/taoci-mok.der
+    arch=$(dpkg --print-architecture)
+    stock="linux-image-$arch"
+    sb_on() { command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; }
+    enrolled() { mokutil --test-key "$mok" 2>&1 | grep -q 'already enrolled'; }
+    enroll() {
+      if ! sb_on; then echo "Secure Boot is off: nothing to enroll."; return 0; fi
+      if enrolled; then echo "The Taoci key is enrolled."; return 0; fi
+      printf 'taoci\ntaoci\n' | sudo mokutil --import "$mok" || return 1
+      echo "Queued. At the next start choose Enroll MOK, Continue, Yes, type the password taoci, then Reboot."
+    }
+    # DKMS modules (NVIDIA, Broadcom) need the headers of every kernel they are built for.
+    headers() { dpkg-query -W -f '${Status}' dkms 2>/dev/null | grep -q 'ok installed' && echo "$1" || true; }
+    choose() { sudo mkdir -p /etc/taoci; echo "$1" | sudo tee /etc/taoci/kernel >/dev/null; sudo /usr/lib/taoci/kernel-default; }
+    case "${2:-}" in
+      ''|status)
+        echo "running: $(uname -r)"
+        echo "default: $(cat /etc/taoci/kernel 2>/dev/null || echo auto)"
+        dpkg-query -W -f '${Status} ${Package} ${Version}\n' linux-image-taoci "$stock" 2>/dev/null | sed -n 's/^install ok installed /installed: /p'
+        if sb_on; then enrolled && echo "Secure Boot on, Taoci key enrolled" || echo "Secure Boot on, Taoci key NOT enrolled (taoci kernel enroll)"
+        else echo "Secure Boot off"; fi ;;
+      enroll) enroll ;;
+      taoci)
+        [ "$arch" = amd64 ] || { echo "The Taoci kernel is built for amd64 only; $arch uses $stock." >&2; exit 1; }
+        sudo apt-get install linux-image-taoci "$stock" $(headers linux-headers-taoci)
+        if sb_on && ! enrolled; then
+          choose auto
+          enroll && echo "The stock kernel starts until the key is enrolled; then the Taoci kernel is the default."
+        else
+          choose taoci
+        fi ;;
+      stock)
+        sudo apt-get install "$stock" $(headers "linux-headers-$arch")
+        choose stock
+        echo "The Taoci kernel stays installed (Advanced options in the boot menu). Remove it with:"
+        echo "  sudo apt-get purge linux-image-taoci linux-headers-taoci '?name(^linux-(image|headers)-.*-taoci[0-9]*$)'" ;;
+      *) echo "usage: taoci kernel [status|enroll|taoci|stock]" >&2; exit 2 ;;
+    esac ;;
   swap)    swapon --show; command -v zramctl >/dev/null && zramctl || true ;;
   logs)
     n=${2:-50}
@@ -49,8 +91,10 @@ case "${1:-help}" in
     cat <<H
 usage: taoci <command>
   info     system summary with the Taoci logo
-  version  Taoci, Debian and kernel versions
+  version  Taoci release, base and kernel versions
   update   upgrade APT and Flatpak packages (asks for your password)
+  kernel [status|enroll|taoci|stock]
+           kernels and Secure Boot key; make the Taoci or the stock kernel the default
   swap     show zram/compressed swap
   logs [n] last n lines of the plain-text system log (default 50)
   firmware check and install device firmware updates (fwupd)

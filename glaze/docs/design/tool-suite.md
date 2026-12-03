@@ -1,5 +1,7 @@
 # Taoci tool suite (first-party system tools)
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](../adr/ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 Status: design proposal, 2026-11-18. Nothing here is implemented. Facts about the repo were read on this date; facts about Debian/Mint behaviour marked "verify" were not checked against live sources.
 
 Sibling docs (written in parallel, they win on their own topic): `drivers.md` (driver concept, profiles), plus base-system, channels, phone-desktop convergence docs. Where this doc assumes an interface from them, it says so under "Assumptions".

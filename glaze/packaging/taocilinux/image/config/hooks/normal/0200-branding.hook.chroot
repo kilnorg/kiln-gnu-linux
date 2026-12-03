@@ -1,8 +1,11 @@
 #!/bin/sh
 # Install the Taoci base package, login banner, hostname and Flathub remote.
 set -e
-dpkg -i /usr/share/taoci/taoci-base.deb
-rm /usr/share/taoci/taoci-base.deb
+# The local Taoci debs in one call, so apt resolves their dependencies on each other (taoci-base needs
+# taoci-tuning) and on the archive: snapper and grub-btrfs (Taoci archive), zram and I/O scheduler defaults.
+d=/usr/share/taoci
+apt-get install -y --no-install-recommends $d/taoci-base.deb $d/taoci-tuning.deb $d/taoci-snapshot.deb $d/taoci-tools-helper.deb
+rm $d/taoci-base.deb $d/taoci-tuning.deb $d/taoci-snapshot.deb $d/taoci-tools-helper.deb
 printf 'Taoci GNU/Linux \\n \\l\n\n' > /etc/issue
 echo "Taoci GNU/Linux" > /etc/issue.net
 echo taoci > /etc/hostname

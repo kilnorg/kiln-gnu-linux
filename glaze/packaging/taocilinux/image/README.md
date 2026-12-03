@@ -3,12 +3,12 @@
 Status: **recipe written, not yet built or booted.** Do not run until the lead says so. Run on the arm64 dev VM only.
 
 ## What it produces
-`taoci-gnulinux-arm64.iso`: a bootable UEFI arm64 live image of Taoci GNU/Linux (Debian 13 base) with the preinstalled apps from
+`taoci-gnulinux-arm64.iso`: a bootable UEFI arm64 live image of Taoci GNU/Linux (Debian testing base) with the preinstalled apps from
 `config/package-lists/taoci.list.chroot` (same list as `../provision/packages.list` plus live/boot basics), regular Firefox from
 Mozilla's repo (hook 0100, key fingerprint verified), Flathub configured, the
 Taoci fastfetch logo, and the `taoci-base` package. The package owns the Taoci
-release identity and Glaze portal defaults. Debian 13 remains the source of
-system packages and security updates. See [ADR-0008](../../../docs/adr/ADR-0008-taoci-base-package.md).
+release identity, the Taoci APT repository and the pins that keep the system on
+Debian testing (forky). See [ADR-0008](../../../docs/adr/ADR-0008-taoci-base-package.md).
 
 ## Build (on the VM)
 ```bash
@@ -32,7 +32,7 @@ and removes `~/taoci-iso-work` on exit (success or failure; `--keep` to inspect)
 The slim variant fits the VM now; the full ISO needs more disk (grow the qcow2 or build elsewhere).
 
 ## Layout
-- `auto/config`: live-build options (trixie, arm64, grub-efi, iso-hybrid, username `glaze`).
+- `auto/config`: live-build options (forky, arm64, grub-efi, iso-hybrid, username `glaze`).
 - `config/package-lists/`: `taoci.list.chroot` (base apps, live bits, Glaze runtime), `taoci-extra.list.chroot` (heavy apps, dropped by `--slim`).
 - `config/hooks/normal/`: 0100 Firefox from Mozilla's repo, 0200 installs `taoci-base` and configures Flathub, 0300 finishes Taoci apps/Glaze + Plymouth theme,
   0400 Calamares checks (modules present, YAML parses, `calamares -d` dry parse) and enables the live install hint.
@@ -72,3 +72,19 @@ The slim variant fits the VM now; the full ISO needs more disk (grow the qcow2 o
   (`docs/screens/installer/cal-welcome.png`; it reports "no partitions" because the VM's only disk holds `/`).
 - Not testable without booting the ISO: partitioning, unpackfs from the real live medium, the GRUB install on real/virtual firmware,
   LUKS unlock at boot, the first boot of the installed system into Glaze, and the desktop icon/notification in a live session.
+
+## Installed system: Btrfs and snapshots
+
+Calamares formats the root as Btrfs by default (`modules/partition.conf`) with the subvolumes
+`@` (/), `@home`, `@snapshots` (/.snapshots), `@var_log`, `@cache` and `@swap` (`modules/mount.conf`),
+`noatime,compress=zstd`. The `taoci-snapshot` package (`../deb/taoci-snapshot`) then provides:
+
+- Snapper config `root` (numbered snapshots, 2-12 kept, no timeline), set up by `taoci-snapshot-setup`
+  from `calamares-finalize`; Snapper's own APT hook takes a pre and a post snapshot around every APT run.
+- `grub-btrfs` (Taoci build, set `taoci` in the APT repo): a "Taoci snapshots" GRUB submenu, kept
+  current by `grub-btrfsd`. A booted snapshot is read-only, so an initramfs script adds a RAM overlay.
+- `taoci-rollback N`: the current `@` becomes `@rollback-<date>` and snapshot N becomes `@`; reboot.
+- A "Fresh install" snapshot, taken after the bootloader step (`shellprocess@taoci-snapshot`).
+
+The image build pulls Taoci packages from `config/archives/taoci.list.chroot`; `stage.sh` exports
+the archive key next to it.

@@ -68,10 +68,13 @@ app_store() {
   $SUDO glib-compile-schemas "$PREFIX/share/glib-2.0/schemas"
 }
 
+app_tools() { step "Taoci Tools: Update Manager, Driver Manager, Welcome, Snapshots & Repair (GTK4)"
+  build_meson taoci-tools --libexecdir=lib/taoci-tools; }
+
 finish() { $SUDO update-desktop-database $PREFIX/share/applications 2>/dev/null || true
            $SUDO gtk-update-icon-cache -qf $PREFIX/share/icons/hicolor 2>/dev/null || true; }
 
-apps=("$@"); [ ${#apps[@]} -gt 0 ] || apps=(icons files terminal text calculator monitor viewer store)
+apps=("$@"); [ ${#apps[@]} -gt 0 ] || apps=(icons files terminal text calculator monitor viewer store tools)
 if [ "${TAOCI_SKIP_DEPS:-0}" != 1 ]; then deps; fi   # TAOCI_SKIP_DEPS=1: build deps already installed (Docker builder)
 for a in "${apps[@]}"; do "app_$a"; done
 finish

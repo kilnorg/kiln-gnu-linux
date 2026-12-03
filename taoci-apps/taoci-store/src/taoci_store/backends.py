@@ -280,7 +280,7 @@ CURATED = {
     "Internet": [("flatpak", "org.mozilla.firefox", "Firefox", "Web browser"), ("flatpak", "org.mozilla.Thunderbird", "Thunderbird", "Email client"),
                  ("flatpak", "org.chromium.Chromium", "Chromium", "Web browser"), ("apt", "transmission-gtk", "Transmission", "BitTorrent client"),
                  ("flatpak", "com.discordapp.Discord", "Discord", "Chat and voice")],
-    "Office": [("apt", "libreoffice", "LibreOffice", "Office suite"), ("apt", "evince", "Document Viewer", "PDF and document viewer"),
+    "Office": [("apt", "libreoffice", "LibreOffice", "Office suite"), ("apt", "papers", "Document Viewer", "PDF and document viewer"),
                ("apt", "keepassxc", "KeePassXC", "Password manager"), ("flatpak", "md.obsidian.Obsidian", "Obsidian", "Notes")],
     "Media": [("apt", "vlc", "VLC", "Media player"), ("apt", "mpv", "mpv", "Minimal media player"), ("apt", "audacity", "Audacity", "Audio editor"),
               ("apt", "kdenlive", "Kdenlive", "Video editor"), ("flatpak", "com.spotify.Client", "Spotify", "Music streaming")],

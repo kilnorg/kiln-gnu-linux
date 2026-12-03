@@ -12,7 +12,7 @@ Agents: follow these; ask the user before changing them.
 | Q5 Window decorations | Force server-side Glaze paper frames where apps accept xdg-decoration (plan default). |
 | Q6 Form factor | Desktop first; touch/mobile at M6. |
 | Q7 Glaze Classic | Keep as a full alternate token set on the same layout (plan default). |
-| Q8 OS name | Full name **Taoci GNU/Linux** (Debian 13 based). Short names: **Taoci** and **TaociLinux**. DE name stays **Glaze**. Use "Taoci GNU/Linux" in formal text (os-release, docs headings, boot/login banner); Taoci or TaociLinux elsewhere. |
+| Q8 OS name | Full name **Taoci GNU/Linux** (Debian testing based, see ADR-0009). Short names: **Taoci** and **TaociLinux**. DE name stays **Glaze**. Use "Taoci GNU/Linux" in formal text (os-release, docs headings, boot/login banner); Taoci or TaociLinux elsewhere. |
 | Motion | The stop-motion look lives in the ART (wallpapers, illustrations, shape language). UI motion is **smooth everywhere else** by default. A separate optional **stop-motion mode** with selectable intensities (e.g. off / light / medium / strong; stepped ~8-12 fps with settling jitter) is added **later**, after the core milestones. Reduced-motion always wins. |
 
 ## Goal and priorities (user, 2026-11-11)

@@ -1,5 +1,7 @@
 # Taoci GNU/Linux: master plan
 
+> **Superseded base (2026-12-03):** Taoci is now based on Debian testing (forky) with its own kernel and APT repository. See [ADR-0009](../adr/ADR-0009-debian-testing-base.md). Mentions of Debian 13, trixie and trixie-backports below are historical.
+
 Status: synthesis of the five design docs in this folder, written 2026-11-18.
 Nothing here is built. Nothing is committed. Where the docs disagreed, this file
 records the ruling (section 3) and wins over the sibling docs until they are

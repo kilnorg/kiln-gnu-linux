@@ -9,7 +9,7 @@ This crate is its own Cargo workspace (excluded from the root one). GTK is a
 Linux-only dependency, so `cargo test` runs the portable core (config store,
 catalog, search, validation, keybindings, theme import/export, system-tool
 parsers, desktop-entry and mimeapps handling) on any host. The window builds and
-runs only on Linux (GTK 4.14 or later; Taoci/Debian 13 ships 4.18).
+runs only on Linux (GTK 4.14 or later; Taoci, on Debian testing, ships newer).
 
 ```
 cargo test && cargo fmt --check                          # any host

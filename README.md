@@ -7,10 +7,12 @@
 
 # Taoci GNU/Linux
 
-Taoci GNU/Linux 26.11 is a Debian 13 derivative with its own desktop
-environment, **[Glaze](https://github.com/taocilinux/GlazeDE)**. The
-`taoci-base` package provides the Taoci GNU/Linux release identity and desktop
-portal defaults. Debian supplies the kernel, system packages and security updates.
+Taoci GNU/Linux is a rolling distribution based on Debian testing (forky). It
+ships its own kernel (`linux-image-taoci`, tuned for responsiveness and low
+memory), its own desktop environment, **[Glaze](https://github.com/taocilinux/GlazeDE)**,
+a Btrfs + Snapper installer default, its own system tools, and the Taoci APT
+repository (`https://repo.taocilinux.org/apt`) layered over Debian testing.
+`taoci-base` carries the release identity, APT sources and pins.
 
 | Directory | What it is |
 |---|---|

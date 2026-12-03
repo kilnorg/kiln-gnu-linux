@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Update Manager
+Comment=Snapshot the system, then install updates
+Exec=taoci-update
+TryExec=taoci-update
+Icon=system-software-update
+Terminal=false
+Categories=System;Settings;PackageManager;
+Keywords=update;upgrade;apt;changelog;

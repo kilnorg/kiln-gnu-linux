@@ -1,0 +1,10 @@
+[Unit]
+Description=Choose the default kernel for the next start (Taoci kernel once its Secure Boot key is enrolled)
+ConditionPathExists=/boot/grub/grub.cfg
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/taoci/kernel-default
+
+[Install]
+WantedBy=multi-user.target

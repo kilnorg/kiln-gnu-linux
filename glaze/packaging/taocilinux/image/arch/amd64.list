@@ -1,5 +1,10 @@
 # amd64-only packages (copied to config/package-lists/arch.list.chroot by auto/config)
-linux-image-amd64
+# kernels through --linux-flavours (auto/config), not listed here: linux-image-taoci (default; signed with the
+# Taoci MOK) and Debian's signed linux-image-amd64 (the Secure Boot fallback until the MOK is enrolled)
+# Secure Boot chain: Microsoft-signed shim, Debian-signed GRUB
+shim-signed
+grub-efi-amd64-signed
+mokutil
 grub-efi-amd64
 grub-pc-bin
 syslinux

@@ -3,7 +3,7 @@
 > **Project:** Glaze, the desktop environment of TaociLinux  
 > **Purpose:** A real, native Linux desktop environment inspired by the layout and usability of Windows 2000, evolved into a modern flat cut-paper interface with ink accents (`docs/decisions.md`).  
 > **Status:** Greenfield specification — this document is the product source of truth.  
-> **Primary target:** TaociLinux (Debian 13 "trixie" based), Wayland, `aarch64` (ARM64) first, `x86_64` (AMD64) second. See `docs/adr/ADR-0006-debian-taocilinux-target.md`.  
+> **Primary target:** TaociLinux (based on Debian testing, "forky"), Wayland, `aarch64` (ARM64) first, `x86_64` (AMD64) second. See `docs/adr/ADR-0006-debian-taocilinux-target.md`.  
 > **Implementation mandate:** Working native code, reproducible builds, honest validation, incremental releases.
 
 ## 0. Agent reading order and authority
@@ -29,9 +29,9 @@ Glaze must be something a TaociLinux user can eventually log into as a **real de
 
 ## 2. Platforms and deployment
 
-- **Required:** TaociLinux (Debian 13 based) on `aarch64`, using a Wayland session. Debian 13 `x86_64` is a secondary target. The reference machine is a QEMU VM (HVF, `virtio-gpu-pci` without virgl, so software rendering) on an Apple Silicon Mac.
+- **Required:** TaociLinux (Debian testing based) on `aarch64`, using a Wayland session. `x86_64` is a secondary target. The reference machine is a QEMU VM (HVF, `virtio-gpu-pci` without virgl, so software rendering) on an Apple Silicon Mac.
 - **Wayland first:** functional native XDG applications, focus, input, window management and multi-output semantics. XWayland for X11 apps is a desirable subsequent milestone.
-- **Development:** must build and launch on Debian 13 with packages from its archive (GTK 4.18, gtk4-layer-shell 1.0.4, sway 1.10 at the time of writing). Check currently available packages with `apt-cache policy` and document version limitations; do not assume package names blindly.
+- **Development:** must build and launch on Debian testing (forky) with packages from its archive. Check currently available packages with `apt-cache policy` and document version limitations; do not assume package names blindly.
 - **ARM64:** first-class, not an afterthought. No x86-only intrinsics, binaries, or architecture-coded paths. Test on real AArch64 where available; cross-compilation alone is not equivalent to runtime validation.
 - **Authoring host:** agents run on macOS. The portable crates are built and tested there; GTK, Wayland and session claims require a run in the TaociLinux VM (`scripts/vm/sync-build.sh`, `scripts/vm/shot.sh`). Do not claim runtime results from macOS-only checks.
 - **Install safety:** support developer-mode nested launch first. No automatic replacement of GNOME, SDDM/GDM configuration, default session or other system desktop; never modify the bootloader or remove desktop packages. Session installation is an explicit opt-in using a `.deb` (later) or the documented local install (`scripts/install-session.sh`). On the TaociLinux dev VM the tty1 autologin profile is versioned in `packaging/taocilinux/` (ADR-0006).
@@ -248,7 +248,7 @@ Meaningful focus ring and accessible names; logical tab order; keyboard-first fl
 
 - Inspect cwd/OS/arch, initialize a safe project repo without overwriting existing work.
 - Create `README.md`, `PROJECT_STATUS.md`, `docs/architecture.md`, `docs/visual-spec.md`, first ADR and build scripts.
-- Decide buildable stack using actual current Debian 13 library versions. Show architecture rationale succinctly.
+- Decide buildable stack using the library versions in Debian testing. Show architecture rationale succinctly.
 - Create theme tokens and a small visual component set; prove basic build on available host.
 
 **Pass:** clean checkout documents prerequisites and executes a meaningful build/check (or records the precise external blocker).
@@ -300,7 +300,7 @@ Record each test with environment, architecture, command, result and date.
 | Input | mouse, keyboard, tab focus, Escape, rapid menu toggles, pointer outside-click |
 | Appearance | clay/classic, light/dark, reduced motion, scaling, long labels |
 | TaociLinux aarch64 | real run in the TaociLinux QEMU VM (primary) |
-| Debian 13 x86_64 | real run on an x86_64 Debian 13 machine/VM, if available |
+| Taoci x86_64 | real run on an x86_64 Taoci (Debian testing) machine/VM, if available |
 | Security | no shell injection through .desktop data; input/bus errors handled; safe session startup |
 
 Do not confuse arm64 compilation with working GPU/display/input on a specific ARM board. Record hardware and driver caveats honestly.
@@ -334,7 +334,7 @@ A good early release is *Glaze Alpha*: visibly polished native panel plus real l
 
 - OpenCode instructions: https://opencode.ai/docs/instructions/
 - OpenCode custom commands: https://opencode.ai/docs/commands
-- GTK4 layer shell in Debian: https://packages.debian.org/trixie/libgtk4-layer-shell-dev
+- GTK4 layer shell in Debian: https://packages.debian.org/forky/libgtk4-layer-shell-dev
 - Smithay: https://github.com/Smithay/smithay
 - Wayland protocol definitions: https://gitlab.freedesktop.org/wayland/wayland-protocols
 - XDG Desktop Entry Specification: https://specifications.freedesktop.org/desktop-entry-spec/latest/
