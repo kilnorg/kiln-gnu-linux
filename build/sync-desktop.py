@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or refresh the Kiln snapshot from the Glaze source checkout."""
+"""Check or refresh the Taoci snapshot from the Glaze source checkout."""
 
 import argparse
 from pathlib import Path

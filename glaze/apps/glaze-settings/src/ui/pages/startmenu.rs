@@ -49,7 +49,7 @@ pub fn build(app: &App) -> gtk::Widget {
             Doc::Main,
             "launcher.show_strip",
             l.show_strip,
-            Some("The vertical Kiln strip on the left of the classic menu."),
+            Some("The vertical Taoci strip on the left of the classic menu."),
         )
         .root,
     );

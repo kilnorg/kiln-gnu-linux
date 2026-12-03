@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.taoci.Files
+Exec=@bindir@/taoci-files --gapplication-service
+SystemdService=taoci-files.service

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Taoci Files Preferences
+Comment=Configure the Taoci Files file manager
+Keywords=thunar;settings;preferences;configure;thumbnails;file size;date format;shortcuts pane;tree view;tabs;
+Exec=thunar-settings
+Icon=org.taoci.Files
+Terminal=false
+Type=Application
+Categories=XFCE;GTK;Settings;DesktopSettings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+StartupNotify=true
