@@ -1,0 +1,91 @@
+#!/bin/sh
+# taoci-tools-helper VERB [ARGS]: every privileged action Taoci Tools can take, run through
+# pkexec (polkit action org.taoci.tools.helper). Verbs are fixed and arguments are checked;
+# packages can only come from a short allow-list (drivers, firmware, microcode, codecs).
+#   refresh                 apt-get update
+#   update [REMOVE...]      apt full-upgrade of the package lists as they are (no apt-get update, so it
+#                           matches what the user reviewed). REMOVE is the exact set of removals the user
+#                           approved: the helper simulates first and stops if apt would remove anything
+#                           else. Snapper's APT hook takes the pre/post snapshots; prints its "pre" number.
+#   install PKG...          install allow-listed packages
+#   snapshot [DESCRIPTION]  Snapper snapshot of /
+#   rollback N              taoci-rollback N
+#   grub                    reinstall GRUB (UEFI or BIOS) and regenerate its menu (not from a booted snapshot)
+#   flathub                 add the Flathub remote (system-wide)
+#   firmware-scan           kernel log lines about missing firmware (this boot)
+#   mok-enroll              queue DKMS's module-signing key for Secure Boot enrollment (MokManager at
+#                           next boot); prints a one-time password for that screen
+set -eu
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+die() { echo "taoci-tools-helper: $*" >&2; exit 2; }
+apt_y() { apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"; }
+allowed() {
+  case "$1" in -*|*[!a-z0-9.+-]*|'') return 1 ;; esac
+  case "$1" in
+    nvidia-driver|nvidia-kernel-dkms|firmware-*|broadcom-sta-dkms|intel-microcode|amd64-microcode) return 0 ;;
+    linux-headers-taoci|linux-headers-amd64|linux-headers-arm64|dkms|mokutil) return 0 ;;
+    ffmpeg|libavcodec-extra|gstreamer1.0-libav|gstreamer1.0-plugins-good|gstreamer1.0-plugins-bad|gstreamer1.0-plugins-ugly|gstreamer1.0-vaapi) return 0 ;;
+  esac
+  return 1
+}
+has_snapper() { [ -e /etc/snapper/configs/root ] && command -v snapper >/dev/null; }
+snap() { # description -> prints "TAOCI-SNAPSHOT <n>" (or "none" without Snapper)
+  if has_snapper; then
+    n=$(snapper --no-dbus -c root create -c important -p -d "$1") || die "snapshot failed"
+    case "$n" in ''|*[!0-9]*) die "snapshot: snapper printed '$n'" ;; esac
+    echo "TAOCI-SNAPSHOT $n"
+  else
+    echo "TAOCI-SNAPSHOT none"
+  fi
+}
+last_snap() { has_snapper && snapper --no-dbus -c root list --columns number 2>/dev/null | tr -dc '0-9\n' | sort -n | tail -1 || echo 0; }
+removals() { apt-get -s -o Debug::NoLocking=1 full-upgrade | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort -u; }
+verb="${1:-}"; [ $# -gt 0 ] && shift
+case "$verb" in
+  refresh) apt-get update ;;
+  update)
+    for p in "$@"; do case "$p" in -*|*[!a-z0-9.+:-]*) die "update: bad package name '$p'" ;; esac; done
+    want=$(printf '%s\n' "$@" | sed '/^$/d' | sort -u)
+    got=$(removals) || die "update: apt cannot plan the upgrade"
+    [ "$got" = "$want" ] || die "update: apt would now remove '$(echo $got)', not the approved '$(echo $want)'; check for updates again"
+    before=$(last_snap)
+    # Nothing approved for removal: make apt itself refuse any removal, in case the lists moved meanwhile.
+    if [ -z "$want" ]; then apt_y --no-remove full-upgrade; else apt_y full-upgrade; fi
+    after=$(has_snapper && snapper --no-dbus -c root list --columns number,type 2>/dev/null | awk -v b="$before" '$1+0 > b && $3 == "pre" {print $1; exit}') || true
+    echo "TAOCI-SNAPSHOT ${after:-none}" ;;
+  install)
+    [ $# -gt 0 ] || die "install: no packages"
+    for p in "$@"; do allowed "$p" || die "install: '$p' is not on the allow-list"; done
+    apt-get update || true
+    apt_y install "$@" ;;
+  snapshot)
+    d="${1:-Manual snapshot}"
+    case "$d" in *[!A-Za-z0-9\ ._:,-]*) die "snapshot: bad description" ;; esac
+    snap "$d" ;;
+  rollback) case "${1:-}" in ''|*[!0-9]*) die "rollback: snapshot number" ;; esac; taoci-rollback "$1" ;;
+  grub)
+    [ "$(findmnt -no FSTYPE /)" != overlay ] || die "grub: running from a snapshot; restore it or start the normal system first"
+    if [ -d /sys/firmware/efi ]; then
+      case "$(dpkg --print-architecture)" in amd64) t=x86_64-efi ;; arm64) t=arm64-efi ;; *) die "grub: unsupported architecture" ;; esac
+      findmnt /boot/efi >/dev/null || die "grub: /boot/efi is not mounted"
+      # --force-extra-removable: also the fallback path (EFI/BOOT/BOOTX64.EFI) for firmware that forgot the entry
+      grub-install --target="$t" --efi-directory=/boot/efi --bootloader-id=taoci --force-extra-removable --recheck
+    else
+      src="$(findmnt -no SOURCE / | sed 's/\[.*//')"
+      disk="$(lsblk -rsno NAME,TYPE "$src" | awk '$2 == "disk" {print $1; exit}')"
+      [ -n "$disk" ] || die "grub: cannot find the disk under $src"
+      grub-install --target=i386-pc --recheck "/dev/$disk"
+    fi
+    update-grub ;;
+  flathub) flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ;;
+  firmware-scan) journalctl -k -b --no-pager -o cat 2>/dev/null | grep -E 'Direct firmware load for|firmware: failed to load' || true ;;
+  mok-enroll)
+    key=/var/lib/dkms/mok.pub
+    [ -f "$key" ] || die "mok-enroll: $key missing (no DKMS module built yet)"
+    command -v mokutil >/dev/null || die "mok-enroll: mokutil missing"
+    if mokutil --test-key "$key" 2>&1 | grep -q "already enrolled"; then echo "TAOCI-MOK enrolled"; exit 0; fi
+    pw="$(od -An -N8 -tu8 /dev/urandom | tr -dc 0-9 | cut -c1-8)"
+    printf '%s\n%s\n' "$pw" "$pw" | mokutil --import "$key"
+    echo "TAOCI-MOK-PASSWORD $pw" ;;
+  *) die "unknown verb '$verb'" ;;
+esac

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Taoci GNU/Linux</vendor>
+  <vendor_url>https://taocilinux.org/</vendor_url>
+  <action id="org.taoci.tools.helper">
+    <description>Change the system with Taoci Tools</description>
+    <message>Taoci Tools needs your password to install updates, drivers or codecs, take or restore a snapshot, or repair the boot loader.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/taoci-tools/taoci-tools-helper</annotate>
+  </action>
+  <action id="org.taoci.tools.snapshots-list">
+    <description>List system snapshots</description>
+    <message>Taoci Snapshots &amp; Repair needs to read the list of system snapshots.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/taoci-tools/taoci-snapshots-list</annotate>
+  </action>
+</policyconfig>

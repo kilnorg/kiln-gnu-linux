@@ -15,6 +15,7 @@ echo "== Taoci base defaults"
 mkdir -p "$INC/usr/share/taoci"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-base" "$INC/usr/share/taoci/taoci-base.deb"
 dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-snapshot" "$INC/usr/share/taoci/taoci-snapshot.deb"
+dpkg-deb --root-owner-group --build "$HERE/../deb/taoci-tools-helper" "$INC/usr/share/taoci/taoci-tools-helper.deb"
 # live-build trusts the Taoci archive key for config/archives/taoci.list.chroot (ASCII-armoured, from taoci-base's keyring)
 gpg --batch --no-default-keyring --keyring "$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg" \
   --export --armor > "$HERE/config/archives/taoci.key.chroot"

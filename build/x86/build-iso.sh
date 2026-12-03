@@ -81,7 +81,7 @@ ln -sfn /work/target-shell/release "$WORK/glaze/apps/glaze-shell/target/release"
 ln -sfn /work/target-settings/release "$WORK/glaze/apps/glaze-settings/target/release"
 
 # ---- stage 1b: Taoci apps (taoci-apps/build-all.sh logic; build deps are already in the image)
-log "stage 1b: Taoci apps (Files, Terminal, Text, Calculator, Monitor, Viewer, Store)"
+log "stage 1b: Taoci apps (Files, Terminal, Text, Calculator, Monitor, Viewer, Store, Tools)"
 export TAOCI_SKIP_DEPS=1 BUILD=/work/taoci-apps-build JOBS="$(nproc)"
 mkdir -p "$BUILD"
 bash "$WORK/taoci-apps/build-all.sh"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Snapshots & Repair
+Comment=Restore a snapshot, repair the boot loader, reset the desktop
+Exec=taoci-repair
+TryExec=taoci-repair
+Icon=document-revert
+Terminal=false
+Categories=System;Settings;
+Keywords=snapshot;restore;rollback;repair;grub;reset;
