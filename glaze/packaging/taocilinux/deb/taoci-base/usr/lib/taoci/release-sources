@@ -7,7 +7,7 @@
 # Third-party repositories are left alone. Backups go to /var/backups/taoci-26.12/. Run by taoci-base's
 # postinst when upgrading from before 26.12; safe to run again.
 set -eu
-H='(deb|security)[.]debian[.]org'
+H='(deb|security).debian.org'   # dots match themselves too
 bak=/var/backups/taoci-26.12
 changed=""
 save() { mkdir -p "$bak"; [ -e "$bak/$(echo "$1" | tr / _)" ] || cp -p "$1" "$bak/$(echo "$1" | tr / _)"; }
@@ -34,4 +34,4 @@ for f in /etc/apt/sources.list.d/*.sources; do
   save "$f"; printf '%s\n' "$out" > "$f"
   changed="$changed $f"
 done
-[ -z "$changed" ] || echo "taoci-base: Taoci 26.12 installs everything from repo.taocilinux.org/taoci; Debian archive entries disabled in:$changed (backups in $bak)" >&2
+[ -z "$changed" ] || echo "taoci-base: Taoci 26.12 installs everything from repo.taocilinux.org/taoci; deb.debian.org and security.debian.org entries disabled in:$changed (backups in $bak)" >&2
