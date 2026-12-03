@@ -80,7 +80,7 @@ ABI="${IMGPKG#linux-image-}"
 ( cd "$W/dl" && apt-get download -qq "$IMGPKG" $(apt-cache depends "$IMGPKG" | awk -v a="$ABI" '/Depends: linux-/ && substr($2, length($2) - length(a) + 1) == a {print $2}') )
 found=""
 for d in "$W"/dl/linux-*"${ABI}"_*.deb; do
-  path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -E "^\./(boot/config-${ABI}|usr/lib/modules/${ABI}/config)\$" | head -1 || true)"
+  path="$(dpkg-deb -c "$d" | awk '{print $NF}' | grep -xF -e "./boot/config-${ABI}" -e "./usr/lib/modules/${ABI}/config" | head -1 || true)"
   [ -n "$path" ] || continue
   dpkg-deb --fsys-tarfile "$d" | tar -xO "$path" > .config; found="$d"; break
 done
@@ -90,7 +90,7 @@ IMGVER="$(dpkg-deb -f "$found" Version)"
 rm -rf debian   # Debian's packaging; bindeb-pkg writes its own debian/
 
 # ---- 3. Taoci patches
-grep -v '^\s*\(#\|$\)' "$K/patches/series" | while read -r p; do
+{ grep -v '^\s*\(#\|$\)' "$K/patches/series" || true; } | while read -r p; do
   log "patch $p"; patch -p1 --forward --batch < "$K/patches/$p"
 done
 
@@ -101,7 +101,8 @@ missing=0
 while IFS= read -r line; do
   case "$line" in
     CONFIG_*=*) grep -qxF "$line" .config || { echo "config: wanted '$line', got '$(grep "^${line%%=*}=" .config || echo unset)'"; missing=1; } ;;
-    "# CONFIG_"*" is not set") o="${line#\# }"; o="${o%% *}"; grep -q "^$o=" .config && { echo "config: wanted $o unset, got '$(grep "^$o=" .config)'"; missing=1; } ;;
+    "# CONFIG_"*" is not set") o="${line#\# }"; o="${o%% *}"
+      if grep -q "^$o=" .config; then echo "config: wanted $o unset, got '$(grep "^$o=" .config)'"; missing=1; fi ;;
   esac
 done < "$K/config/taoci.config"
 [ "$missing" = 0 ] || { echo "config fragment did not apply cleanly (see above)" >&2; exit 1; }
