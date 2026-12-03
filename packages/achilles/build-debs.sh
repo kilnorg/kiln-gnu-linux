@@ -25,15 +25,12 @@ apt-get update -qq && apt-get install -y -qq --no-install-recommends git perl ca
 W=/tmp/w; rm -rf "$W"; mkdir -p "$W"; cd "$W"
 # Final releases only: pre-release tags (v1.2-rc1, 1.2b2, 1.2-alpha, -dev, -pre) are never built, and
 # git's version sort would put them above the final release anyway.
-newest_tag() { git -C "$1" tag --list --sort=-v:refname | grep -viE '[-.~]?(rc|alpha|beta|a|b|pre|dev)[0-9.]*$' | head -1; }
+newest_tag() { git -C "$1" tag --list --sort=-v:refname | { grep -viE '[-.~]?(rc|alpha|beta|a|b|pre|dev)[0-9.]*$' || true; } | head -1; }
 git clone -q https://github.com/achillesorg/AUPL.git aupl
 git clone -q https://github.com/achillesorg/AchillesHub.git hub
 AUPL_TAG="${AUPL_REF:-$(newest_tag aupl)}"; AH_TAG="${AH_REF:-$(newest_tag hub)}"
 [ -z "$AUPL_TAG" ] || git -C aupl -c advice.detachedHead=false checkout -q "refs/tags/$AUPL_TAG"
 [ -z "$AH_TAG" ] || git -C hub -c advice.detachedHead=false checkout -q "refs/tags/$AH_TAG"
-version() { # repo -> the checked-out tag without a leading "v"
-  local t; t="$(git -C "$1" describe --tags --exact-match)"; echo "${t#v}"
-}
 mkpkg() { # dir name version arch depends description(first line) long
   local d="$1"; mkdir -p "$d/DEBIAN"
   cat > "$d/DEBIAN/control" <<CTL
@@ -61,7 +58,7 @@ if [ -n "$AUPL_TAG" ]; then
   ./auplc-stage1 compiler/auplc.aupl auplc-stage2
   cmp auplc-stage0 auplc-stage1 && cmp auplc-stage1 auplc-stage2
   ./auplc-stage2 tests/suite.aupl suite-bin && ./suite-bin >/dev/null )
-V="$(version aupl)"; D="$W/deb-aupl"
+V="${AUPL_TAG#v}"; D="$W/deb-aupl"
 install -Dm755 aupl/auplc-stage2 "$D/usr/bin/aupl"; ln -s aupl "$D/usr/bin/auplc"
 [ -f aupl/man/aupl.1 ] && { install -Dm644 aupl/man/aupl.1 "$D/usr/share/man/man1/aupl.1"; gzip -9n "$D/usr/share/man/man1/aupl.1"; ln -s aupl.1.gz "$D/usr/share/man/man1/auplc.1.gz"; }
 install -Dm644 aupl/LICENSE "$D/usr/share/doc/aupl/copyright"
@@ -74,7 +71,7 @@ mkpkg "$D" aupl "$V" amd64 "" "Achilles Universal Programming Language compiler"
 else echo "aupl: no release tag yet, not built"; fi
 if [ -n "$AH_TAG" ]; then
 # ---- ah (client only)
-V="$(version hub)"; D="$W/deb-ah"; L="$D/usr/share/ah/achilleshub"
+V="${AH_TAG#v}"; D="$W/deb-ah"; L="$D/usr/share/ah/achilleshub"
 install -d "$L"; printf '"""AchillesHub terminal client (ah), packaged without the server."""\n\n__version__ = "%s"\n' "$V" > "$L/__init__.py"
 install -m644 hub/achilleshub/ah_cli.py hub/achilleshub/ah_tui.py "$L/"
 grep -hoE '^\s*from \.[a-z_]+ import|^\s*from \. import [a-z_]+' "$L"/ah_*.py | grep -vE '\.ah_(cli|tui) import|from \. import __version__' \
