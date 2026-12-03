@@ -1,6 +1,6 @@
 # Building the Taoci GNU/Linux live ISO for real x86_64 hardware
 
-Result: `taoci-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs (Secure Boot must be off).
+Result: `taoci-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs. It runs the Taoci kernel (`kernel/`); with Secure Boot on, enroll the Taoci key first (`kernel/README.md`, "Secure Boot").
 Debian testing (forky) base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
 Both variants install `taoci-base` as part of the image build. It provides the
 Taoci GNU/Linux 26.11 system identity, the Taoci APT repository and the pins that keep the

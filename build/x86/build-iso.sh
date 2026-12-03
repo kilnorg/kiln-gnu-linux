@@ -8,7 +8,8 @@
 # Inside the container (--in-container, done for you): stage 1 compiles Glaze and the Taoci apps, stage 2 runs live-build.
 #
 # Output: ./out/taoci-gnulinux-amd64[-slim].iso and ./out/<iso>.sha256   (./out is relative to the repo root).
-# Environment: TAOCI_OUT (output dir), TAOCI_ISO_VARIANT=slim (same as --slim), TAOCI_DOCKER (docker command, default: docker)
+# Environment: TAOCI_KERNEL_DEBS (dir with kernel/build-kernel.sh output, baked in instead of the Taoci archive's kernel),
+#   TAOCI_KERNEL=debian (Debian's kernel instead of the Taoci kernel), TAOCI_OUT (output dir), TAOCI_ISO_VARIANT=slim (same as --slim), TAOCI_DOCKER (docker command, default: docker)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -43,6 +44,8 @@ if [ "$INSIDE" = 0 ]; then
     -v "$OUT":/out \
     -v taoci-work:/work \
     -v taoci-cargo-registry:/opt/cargo/registry -v taoci-cargo-git:/opt/cargo/git \
+    ${TAOCI_KERNEL_DEBS:+-v "$TAOCI_KERNEL_DEBS":/kernel-debs:ro -e TAOCI_KERNEL_DEBS=/kernel-debs} \
+    -e TAOCI_KERNEL="${TAOCI_KERNEL:-taoci}" \
     -e TAOCI_ISO_VARIANT="$([ "$SLIM" = 1 ] && echo slim)" -e TAOCI_KEEP="$KEEP" -e TAOCI_SQUASHFS_COMP -e TAOCI_SQUASHFS_LEVEL \
     taoci-builder bash /src/build/x86/build-iso.sh --in-container
   log "done: $OUT"

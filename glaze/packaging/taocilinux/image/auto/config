@@ -6,9 +6,11 @@
 # Squashfs: zstd level 6 by default (fast dev builds); releases can set TAOCI_SQUASHFS_COMP=xz TAOCI_SQUASHFS_LEVEL=9.
 set -e
 ARCH="${TAOCI_ARCH:-$(dpkg --print-architecture)}"
+# Kernel: the Taoci kernel on amd64 (linux-image-taoci + linux-headers-taoci from the Taoci archive, or
+# local builds staged in config/packages.chroot); TAOCI_KERNEL=debian uses Debian's linux-image-amd64.
 case "$ARCH" in
-  amd64) BOOTLOADERS="syslinux,grub-efi" ;;
-  arm64) BOOTLOADERS="grub-efi" ;;
+  amd64) BOOTLOADERS="syslinux,grub-efi"; FLAVOUR=$([ "${TAOCI_KERNEL:-taoci}" = debian ] && echo amd64 || echo taoci) ;;
+  arm64) BOOTLOADERS="grub-efi"; FLAVOUR=arm64 ;;
   *) echo "unsupported TAOCI_ARCH=$ARCH (amd64 or arm64)" >&2; exit 2 ;;
 esac
 # per-architecture package list
@@ -23,6 +25,8 @@ lb config noauto \
   --updates false \
   --backports false \
   --architectures "$ARCH" \
+  --linux-flavours "$FLAVOUR" \
+  --linux-packages "linux-image linux-headers" \
   --archive-areas "main contrib non-free non-free-firmware" \
   --binary-images iso-hybrid \
   --bootloaders "$BOOTLOADERS" \

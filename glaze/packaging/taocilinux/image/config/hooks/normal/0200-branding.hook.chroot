@@ -6,6 +6,9 @@ rm /usr/share/taoci/taoci-base.deb
 # Btrfs snapshots (snapper, grub-btrfs from the Taoci archive); apt resolves the dependencies
 apt-get install -y --no-install-recommends /usr/share/taoci/taoci-snapshot.deb
 rm /usr/share/taoci/taoci-snapshot.deb
+# responsiveness and low-memory defaults (zram, vm.*, MGLRU, I/O schedulers)
+apt-get install -y --no-install-recommends /usr/share/taoci/taoci-tuning.deb
+rm /usr/share/taoci/taoci-tuning.deb
 printf 'Taoci GNU/Linux \\n \\l\n\n' > /etc/issue
 echo "Taoci GNU/Linux" > /etc/issue.net
 echo taoci > /etc/hostname

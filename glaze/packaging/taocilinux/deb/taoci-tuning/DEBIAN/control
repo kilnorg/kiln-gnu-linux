@@ -6,8 +6,8 @@ Architecture: all
 Maintainer: Taoci GNU/Linux <packages@taocilinux.org>
 Depends: systemd-zram-generator
 Recommends: linux-image-taoci
-Breaks: taoci-base (<< 26.11-11)
-Replaces: taoci-base (<< 26.11-11)
+Breaks: taoci-base (<< 26.11-13)
+Replaces: taoci-base (<< 26.11-13)
 Description: Taoci GNU/Linux responsiveness and low-memory defaults
  Compressed swap in RAM (zram, zstd, half of memory up to 8 GiB) with the
  matching vm.* settings, the multi-gen LRU with a 1 s working-set

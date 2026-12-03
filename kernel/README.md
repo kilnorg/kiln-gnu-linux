@@ -55,3 +55,15 @@ shim only trusts the Taoci kernel after the Taoci certificate (`mok/taoci-mok.de
   enrolled MOK keys for modules (`INTEGRITY_MACHINE_KEYRING`).
 
 Until `mok/gen-mok.sh` has been run, CI skips the kernel with a warning and Secure Boot has to be off.
+
+## In the ISO
+
+`auto/config` uses `--linux-flavours taoci` on amd64, so live-build installs `linux-image-taoci` and
+`linux-headers-taoci` from the Taoci archive. To bake in a local build instead (before it is published):
+
+```bash
+TAOCI_KERNEL_DEBS=/srv/mirrors/build/kernel/out/7.3.6-taoci_7.3.6-1+taoci1 build/x86/build-iso.sh
+```
+
+`TAOCI_KERNEL=debian` builds with Debian's `linux-image-amd64` instead. The installer queues the MOK
+(`mokutil --import`, one-time password `taoci`) when `mok/taoci-mok.der` exists.
