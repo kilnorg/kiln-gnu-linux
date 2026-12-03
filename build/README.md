@@ -1,11 +1,11 @@
-# Building the Kiln GNU/Linux live ISO for real x86_64 hardware
+# Building the Taoci GNU/Linux live ISO for real x86_64 hardware
 
-Result: `kiln-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs (Secure Boot must be off).
-Debian 13 base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
-Both variants install `kiln-base` as part of the image build. It provides the
-Kiln GNU/Linux 26.11 system identity and desktop portal defaults. The Debian `trixie` and
-`trixie-security` APT sources continue to supply distribution updates.
-Run `kiln-care check` from the desktop terminal to look for package
+Result: `taoci-gnulinux-amd64.iso` (+ `.sha256`), a hybrid image that boots on **BIOS and UEFI** PCs (Secure Boot must be off).
+Debian testing (forky) base, live user `glaze` (autologin on tty1 into the Glaze desktop), nothing is written to the disk, persistence is off.
+Both variants install `taoci-base` as part of the image build. It provides the
+Taoci GNU/Linux 26.11 system identity, the Taoci APT repository and the pins that keep the
+system on Debian testing (`forky`, `forky-security`) with Taoci's packages on top.
+Run `taoci-care check` from the desktop terminal to look for package
 configuration errors, low free space and oversized system logs.
 
 **Status.** The amd64 ISO is awaiting its first full build and boot test. On 2026-11-23 the builder dependencies, Debian source build dependencies, and full image package list all resolved in an amd64 Debian 13 container. The build log is saved in `out/lb-build.log` once live-build starts.
@@ -18,7 +18,7 @@ A build takes roughly 1 to 2 hours (Rust + GTK apps compile, then about 700 Debi
 ## (c) GitHub Actions (easiest: no local toolchain)
 1. Open the repo on GitHub, tab **Actions**, workflow **Build live ISO (x86_64)**, **Run workflow** (branch `beta`; tick *slim* for the small image).
 2. Wait for the run to finish (about 1.5-2.5 hours on the free runners).
-3. Open the finished run, section **Artifacts**, download `kiln-gnulinux-amd64-iso` (a zip with the `.iso`, `.sha256` and `lb-build.log`). The repo is private, so you must be logged in with access.
+3. Open the finished run, section **Artifacts**, download `taoci-gnulinux-amd64-iso` (a zip with the `.iso`, `.sha256` and `lb-build.log`). The repo is private, so you must be logged in with access.
 4. To publish as a release: push a tag, e.g. `git tag v0.1.0-beta && git push origin v0.1.0-beta`. The ISO is attached to a pre-release.
 
 ## (a) Windows PowerShell with Docker Desktop
@@ -26,34 +26,34 @@ One-off: install Docker Desktop, enable **Use the WSL 2 based engine** (Settings
 (`%UserProfile%\.wslconfig`: `[wsl2]` / `memory=8GB`). Install Git for Windows.
 ```powershell
 git config --global core.autocrlf false
-git clone -b beta https://github.com/kilnorg/kiln-gnu-linux.git
-cd kiln-gnu-linux
-docker build --platform linux/amd64 -t kiln-builder build/x86
+git clone -b beta https://github.com/taocilinux/taoci-gnu-linux.git
+cd taoci-gnu-linux
+docker build --platform linux/amd64 -t taoci-builder build/x86
 New-Item -ItemType Directory -Force out | Out-Null
 docker run --rm --privileged --platform linux/amd64 `
   -v "${PWD}:/src:ro" -v "${PWD}\out:/out" `
-  -v kiln-work:/work -v kiln-cargo-registry:/opt/cargo/registry -v kiln-cargo-git:/opt/cargo/git `
-  kiln-builder bash /src/build/x86/build-iso.sh --in-container
-Get-FileHash out\kiln-gnulinux-amd64.iso -Algorithm SHA256   # compare with out\kiln-gnulinux-amd64.iso.sha256
+  -v taoci-work:/work -v taoci-cargo-registry:/opt/cargo/registry -v taoci-cargo-git:/opt/cargo/git `
+  taoci-builder bash /src/build/x86/build-iso.sh --in-container
+Get-FileHash out\taoci-gnulinux-amd64.iso -Algorithm SHA256   # compare with out\taoci-gnulinux-amd64.iso.sha256
 ```
-Slim image: add `-e KILN_ISO_VARIANT=slim` before `kiln-builder` (the file is then `kiln-gnulinux-amd64-slim.iso`).
-Reset caches: `docker volume rm kiln-work kiln-cargo-registry kiln-cargo-git`. The `kiln-work` volume keeps compiled Rust between runs.
+Slim image: add `-e TAOCI_ISO_VARIANT=slim` before `taoci-builder` (the file is then `taoci-gnulinux-amd64-slim.iso`).
+Reset caches: `docker volume rm taoci-work taoci-cargo-registry taoci-cargo-git`. The `taoci-work` volume keeps compiled Rust between runs.
 `core.autocrlf false` matters: CRLF line endings in the shell scripts break the build (the repo also ships a `.gitattributes` forcing LF).
 
 ## (b) WSL2 Ubuntu (or any Linux host with Docker)
 ```bash
 sudo apt install -y docker.io git            # on WSL2 you can instead use Docker Desktop's WSL integration
 sudo usermod -aG docker "$USER" && newgrp docker
-git clone -b beta https://github.com/kilnorg/kiln-gnu-linux.git
-cd kiln-gnu-linux
+git clone -b beta https://github.com/taocilinux/taoci-gnu-linux.git
+cd taoci-gnu-linux
 build/x86/build-iso.sh            # add --slim for the small image
-sha256sum -c out/kiln-gnulinux-amd64.iso.sha256
+sha256sum -c out/taoci-gnulinux-amd64.iso.sha256
 ```
-Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian 13 amd64 machine without Docker you could run
+Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian testing amd64 machine without Docker you could run
 `build/x86/build-iso.sh --in-container` as root after installing the packages listed in `build/x86/Dockerfile`; that path is untested.
 
 ## Writing the ISO to a USB stick on Windows
-1. Verify the checksum first: `Get-FileHash .\kiln-gnulinux-amd64.iso -Algorithm SHA256` must equal the contents of the `.sha256` file.
+1. Verify the checksum first: `Get-FileHash .\taoci-gnulinux-amd64.iso -Algorithm SHA256` must equal the contents of the `.sha256` file.
 2. **Rufus**: select the ISO, partition scheme *MBR* for old BIOS PCs or *GPT* for UEFI PCs, click Start, and choose **Write in DD Image mode** when asked
    (not ISO mode; the image is a hybrid ISO and needs a raw copy). **balenaEtcher** also works (select ISO, select stick, Flash).
 3. Use a stick of at least 4 GB (8 GB for the full image with "Live to RAM"). Everything on it is erased.
@@ -66,17 +66,17 @@ Clone inside the WSL filesystem (`~/`), not under `/mnt/c`. On a Debian 13 amd64
 - Graphics: Intel and AMD (Mesa) and NVIDIA through the open **nouveau** driver only. The proprietary NVIDIA driver is **not supported** in this image.
 - Wi-Fi/Bluetooth firmware for Intel, Realtek, Atheros, Broadcom (brcm80211) is included; other chips (e.g. Broadcom wl, some MediaTek) may not work.
 - Login is automatic as user `glaze`. `sudo` is available (live-config default password `live`).
-- What to expect: Glaze taskbar with the Start button, Kiln Files, Terminal, Text, Viewer, Calculator, Monitor and Store, Firefox. Nothing is installed to disk unless you run **Install Kiln GNU/Linux** (see Installer).
-- Reporting problems: say the PC model, CPU/GPU, BIOS or UEFI, which boot entry, and what happened. From the live desktop open Kiln Terminal and collect:
+- What to expect: Glaze taskbar with the Start button, Taoci Files, Terminal, Text, Viewer, Calculator, Monitor and Store, Firefox. Nothing is installed to disk unless you run **Install Taoci GNU/Linux** (see Installer).
+- Reporting problems: say the PC model, CPU/GPU, BIOS or UEFI, which boot entry, and what happened. From the live desktop open Taoci Terminal and collect:
   `sudo dmesg > ~/dmesg.txt; lspci -nnk > ~/lspci.txt; cat ~/session.log > ~/glaze-session.txt; sudo journalctl -b > ~/journal.txt`
   then copy them to a second USB stick, or take phone photos of the screen if the desktop never starts. For a black screen, switch to a text console with Ctrl+Alt+F2 and run the same commands.
 
 ## Installer
-The live desktop has **Install Kiln GNU/Linux** (desktop icon and Start menu, System). It runs Calamares as root (`/usr/bin/kiln-install`)
-with Kiln's own settings in `glaze/packaging/kilnlinux/image/config/includes.chroot/etc/calamares` (details in that recipe's README, section Installer).
+The live desktop has **Install Taoci GNU/Linux** (desktop icon and Start menu, System). It runs Calamares as root (`/usr/bin/taoci-install`)
+with Taoci's own settings in `glaze/packaging/taocilinux/image/config/includes.chroot/etc/calamares` (details in that recipe's README, section Installer).
 - Pages: welcome, location, keyboard, partitions (erase disk or manual; ext4 default, btrfs/xfs, optional full-disk encryption), user, summary.
 - It copies the live system (`/run/live/medium/live/filesystem.squashfs`) to the disk, removes live-boot/live-config and the live user `glaze`,
-  creates your user with `sudo`, sets the hostname `kiln`, installs GRUB (UEFI: `grub-efi-amd64`, id `kiln` plus the fallback `BOOTX64.EFI`;
+  creates your user with `sudo`, sets the hostname `taoci`, installs GRUB (UEFI: `grub-efi-amd64`, id `taoci` plus the fallback `BOOTX64.EFI`;
   BIOS: `grub-pc`). After the restart log in on the console; Glaze starts by itself (or tick "log in automatically").
 - Same packages on both architectures (`config/package-lists/calamares.list.chroot`); GRUB comes from `arch/amd64.list` / `arch/arm64.list`.
 - Keep a backup: "erase disk" wipes the whole selected disk. Secure Boot must stay off on the installed system as well.
@@ -90,7 +90,7 @@ The amd64 configuration passed `lb config` in the Debian 13 ARM64 VM, which gene
 Still pending are the complete Docker and ISO builds, the GitHub Actions run, and BIOS and UEFI boot tests. Installer, firmware and real-GPU validation require a built image.
 
 ## Files
-- `build/x86/Dockerfile`: Debian 13 amd64 builder: Rust (rustup stable, Glaze needs 1.92+), GTK4/layer-shell/wayland/xkbcommon/libinput/udev/seat/gbm dev libs, Kiln apps build-deps (via `apt-get build-dep` of the forked packages), live-build, syslinux, grub-efi-amd64-bin, xorriso.
+- `build/x86/Dockerfile`: Debian testing (forky) amd64 builder: Rust (rustup stable, Glaze needs 1.92+), GTK4/layer-shell/wayland/xkbcommon/libinput/udev/seat/gbm dev libs, Taoci apps build-deps (via `apt-get build-dep` of the forked packages), live-build, syslinux, grub-efi-amd64-bin, xorriso.
 - `build/x86/build-iso.sh`: host side (docker build + docker run --privileged) and container side (stage 1 compile, stage 2 live-build).
-- `glaze/packaging/kilnlinux/image/`: the live-build recipe, shared with arm64 (`KILN_ARCH`, `arch/<arch>.list`, `config/bootloaders/` for the 3 boot entries).
+- `glaze/packaging/taocilinux/image/`: the live-build recipe, shared with arm64 (`TAOCI_ARCH`, `arch/<arch>.list`, `config/bootloaders/` for the 3 boot entries).
 - `.github/workflows/build-iso.yml`: Actions workflow.

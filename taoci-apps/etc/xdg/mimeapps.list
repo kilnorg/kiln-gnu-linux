@@ -1,0 +1,11 @@
+[Default Applications]
+# Taoci apps defaults, to be merged by the lead into /etc/xdg/mimeapps.list (only the apps built so far).
+inode/directory=org.taoci.Files.desktop
+text/plain=org.taoci.Text.desktop
+text/markdown=org.taoci.Text.desktop
+text/x-python=org.taoci.Text.desktop
+text/x-csrc=org.taoci.Text.desktop
+text/x-shellscript=org.taoci.Text.desktop
+application/json=org.taoci.Text.desktop
+application/x-shellscript=org.taoci.Text.desktop
+x-scheme-handler/terminal=org.taoci.Terminal.desktop

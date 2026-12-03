@@ -1,0 +1,27 @@
+#!/bin/sh
+# taoci-rollback N: make Snapper snapshot N the system from the next boot on.
+# The current system subvolume @ is kept as @rollback-<date> (delete it later with
+# "btrfs subvolume delete"). Works from the normal system and from a snapshot booted
+# through the GRUB "Taoci snapshots" menu. Needs the Taoci layout (@ and @snapshots
+# at the top of the Btrfs volume).
+set -eu
+die() { echo "taoci-rollback: $*" >&2; exit 1; }
+n=${1:-}
+case "$n" in ''|*[!0-9]*) die "usage: taoci-rollback <snapshot number> (see: snapper list)";; esac
+[ "$(id -u)" = 0 ] || die "run as root"
+dev=$(findmnt -no SOURCE /.snapshots 2>/dev/null | sed 's/\[.*//') || true
+[ -n "$dev" ] || die "/.snapshots is not mounted"
+top=$(mktemp -d /run/taoci-rollback.XXXXXX)
+mount -o subvolid=5 "$dev" "$top" || { rmdir "$top"; die "cannot mount the Btrfs top level of $dev"; }
+trap 'umount "$top"; rmdir "$top"' EXIT
+[ -d "$top/@" ] && [ -d "$top/@snapshots" ] || die "not the Taoci layout (@, @snapshots) on $dev"
+snap="$top/@snapshots/$n/snapshot"
+[ -d "$snap" ] || die "snapshot $n does not exist"
+desc=$(sed -n 's:.*<description>\(.*\)</description>.*:\1:p' "$top/@snapshots/$n/info.xml" 2>/dev/null | head -1)
+old="@rollback-$(date +%Y%m%d-%H%M%S)"
+mv "$top/@" "$top/$old"
+if ! btrfs subvolume snapshot "$snap" "$top/@" >/dev/null; then
+  mv "$top/$old" "$top/@"; die "snapshot failed; nothing changed"
+fi
+echo "Snapshot $n${desc:+ ($desc)} is the system from the next boot on."
+echo "The previous system is kept as subvolume $old. Reboot now."

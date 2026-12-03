@@ -1,0 +1,13 @@
+Package: taoci-snapshot
+Version: 26.12-1
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Taoci GNU/Linux <packages@taocilinux.org>
+Depends: snapper, grub-btrfs, btrfs-progs, initramfs-tools, util-linux
+Description: Taoci GNU/Linux Btrfs snapshots and rollback
+ Sets up Snapper for a Btrfs root with the Taoci subvolume layout (@,
+ @home, @snapshots, @var_log, @cache): a snapshot before and after every
+ APT run (Snapper's own APT hook), numbered cleanup, and boot entries for
+ each snapshot in GRUB (grub-btrfs). A booted read-only snapshot runs with
+ a RAM overlay. taoci-rollback makes a snapshot the running system.

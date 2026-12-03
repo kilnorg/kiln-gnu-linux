@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.taoci.Calculator.SearchProvider
+Exec=@libexecdir@/taoci-calculator-search-provider

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Driver Manager
+Comment=Install NVIDIA, Broadcom and firmware drivers
+Exec=taoci-drivers
+TryExec=taoci-drivers
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;HardwareSettings;
+Keywords=driver;nvidia;broadcom;firmware;wifi;graphics;

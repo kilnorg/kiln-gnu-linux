@@ -28,7 +28,7 @@ jobs:
 
       - name: Build ISO
         env:
-          KILN_ISO_VARIANT: ${{ inputs.slim && 'slim' || '' }}
+          TAOCI_ISO_VARIANT: ${{ inputs.slim && 'slim' || '' }}
         run: build/x86/build-iso.sh
 
       - name: Checksum
@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kiln-gnulinux-amd64-iso
+          name: taoci-gnulinux-amd64-iso
           path: |
             out/*.iso
             out/*.sha256
