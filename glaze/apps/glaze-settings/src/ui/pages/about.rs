@@ -66,11 +66,8 @@ pub fn build(app: &App) -> gtk::Widget {
             } else {
                 crate::assets::TAOCI_LOCKUP_FULL
             };
-            let sized = svg.replacen(
-                "width=\"1385\" height=\"256\"",
-                "width=\"1039\" height=\"192\"",
-                1,
-            );
+            // brush lockup, viewBox 1016x256: render it 192 px tall
+            let sized = svg.replacen("<svg ", "<svg width=\"762\" height=\"192\" ", 1);
             if let Ok(t) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(sized.into_bytes())) {
                 pic.set_paintable(Some(&t));
             }

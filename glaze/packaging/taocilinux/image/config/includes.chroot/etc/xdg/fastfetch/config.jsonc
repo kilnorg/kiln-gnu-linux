@@ -4,10 +4,10 @@
   "logo": {
     "type": "file",
     "source": "/usr/share/taoci/logo.txt",
-    "color": { "1": "38;2;217;119;87", "2": "38;2;250;249;245" },
+    "color": { "1": "38;2;211;58;38", "2": "39" },
     "padding": { "top": 1, "right": 4 }
   },
-  "display": { "separator": "  ", "color": { "keys": "38;2;217;119;87", "title": "38;2;217;119;87" } },
+  "display": { "separator": "  ", "color": { "keys": "38;2;211;58;38", "title": "38;2;211;58;38" } },
   "modules": [
     "title",
     "separator",

@@ -11,7 +11,7 @@ if [ ! -e "$cfg" ]; then
   sed -e 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' -e 's/^FSTYPE=.*/FSTYPE="btrfs"/' \
       -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' -e 's/^NUMBER_CLEANUP=.*/NUMBER_CLEANUP="yes"/' \
       -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="2-12"/' -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="4"/' \
-      -e 's/^ALLOW_GROUPS=.*/ALLOW_GROUPS="sudo"/' -e 's/^SYNC_ACL=.*/SYNC_ACL="yes"/' \
+      -e 's/^ALLOW_GROUPS=.*/ALLOW_GROUPS=""/' -e 's/^SYNC_ACL=.*/SYNC_ACL="no"/' \
       /usr/share/snapper/config-templates/default > "$cfg"
   chmod 0640 "$cfg"
   if grep -q '^SNAPPER_CONFIGS=' /etc/default/snapper 2>/dev/null; then
@@ -21,6 +21,9 @@ if [ ! -e "$cfg" ]; then
   fi
   echo "taoci-snapshot-setup: Snapper config root created"
 fi
-chmod 0750 /.snapshots; chgrp sudo /.snapshots 2>/dev/null || true
+# Snapper is root-only: no group may undo or delete snapshots without a password. Taoci Snapshots &
+# Repair lists them through its pkexec helper. Older setups gave the sudo group access: take it back.
+sed -i -e 's/^ALLOW_GROUPS=.*/ALLOW_GROUPS=""/' -e 's/^SYNC_ACL=.*/SYNC_ACL="no"/' "$cfg"
+chmod 0750 /.snapshots; chgrp root /.snapshots
 for u in snapper-cleanup.timer grub-btrfsd.service; do systemctl enable "$u" >/dev/null 2>&1 || true; done
 systemctl disable snapper-timeline.timer >/dev/null 2>&1 || true

@@ -3,7 +3,7 @@
 set -e
 . /etc/os-release
 case "${1:-help}" in
-  info)    exec fastfetch --logo /usr/share/taoci/logo.txt --logo-color-1 '38;5;173' ;;
+  info)    exec fastfetch --logo /usr/share/taoci/logo.txt --logo-color-1 '38;2;211;58;38' --logo-color-2 '39' ;;
   version) echo "$PRETTY_NAME (Debian $(cat /etc/debian_version 2>/dev/null), kernel $(uname -r))" ;;
   update)
     sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get -y autoremove

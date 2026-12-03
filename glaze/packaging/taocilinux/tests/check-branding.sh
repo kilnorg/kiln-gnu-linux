@@ -33,10 +33,17 @@ osr() {  # file
   case "$(v PRETTY_NAME)" in "Taoci GNU/Linux"*) ;; *) bad "$f: PRETTY_NAME must start with Taoci GNU/Linux";; esac
   for k in VERSION_ID HOME_URL SUPPORT_URL BUG_REPORT_URL; do [ -n "$(v $k)" ] || bad "$f: $k unset"; done
   [ "$(v LOGO)" = taoci-logo ] || bad "$f: LOGO must be taoci-logo"
+  if [ -n "$ROOT" ]; then   # the icon LOGO= names must exist (taoci-base ships it)
+    for i in scalable/apps/taoci-logo.svg symbolic/apps/taoci-logo-symbolic.svg 48x48/apps/taoci-logo.png 256x256/apps/taoci-logo.png; do
+      [ -s "$ROOT/usr/share/icons/hicolor/$i" ] || bad "icon hicolor/$i missing (os-release LOGO=taoci-logo)"
+    done
+  fi
   [ -z "$(v CPE_NAME)" ] || bad "$f: CPE_NAME must be unset"
   [ -n "$(v VERSION_CODENAME)" ] || bad "$f: VERSION_CODENAME (the Debian testing codename, forky) must be set for third-party repos"
   sed -n 's/^PRETTY_NAME=//p;s/^NAME=//p' "$f" | grep -qi debian && bad "$f: NAME/PRETTY_NAME contain Debian"
 }
+
+[ -s "$PKG/deb/taoci-base/usr/share/icons/hicolor/scalable/apps/taoci-logo.svg" ] || bad "taoci-base: taoci-logo icon missing"
 
 if [ -n "$ROOT" ]; then
   osr "$ROOT/usr/lib/os-release"; osr "$ROOT/etc/os-release"
