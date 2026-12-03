@@ -5,12 +5,17 @@
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in prereqs) prereqs; exit 0;; esac
-case " $(cat /proc/cmdline) " in *" rootflags="*@snapshots/*) ;; *) exit 0;; esac
+snap=""
+for a in $(cat /proc/cmdline); do case "$a" in rootflags=*@snapshots/*) snap=1;; esac; done
+[ -n "$snap" ] || exit 0
 . /scripts/functions
 o=/run/taoci-snapshot
 mkdir -p "$o" && mount -t tmpfs -o mode=0755 taoci-snapshot "$o" && mkdir -p "$o/lower" "$o/upper" "$o/work" || exit 0
 if mount -n -o move "${rootmnt}" "$o/lower"; then
   if mount -t overlay overlay -o "lowerdir=$o/lower,upperdir=$o/upper,workdir=$o/work" "${rootmnt}"; then
+    # fstab mounts / as subvol=/@: systemd-remount-fs would fail on the overlay. Comment out the root line
+    # (the edit lands in the RAM overlay only).
+    [ -f "${rootmnt}/etc/fstab" ] && sed -i '/^[^#]/s|^\([^ 	]*[ 	][ 	]*/[ 	]\)|# taoci snapshot boot: \1|' "${rootmnt}/etc/fstab"
     log_success_msg "taoci: booted a snapshot with a RAM overlay"
   else
     mount -n -o move "$o/lower" "${rootmnt}"; log_warning_msg "taoci: overlay failed, snapshot stays read-only"
