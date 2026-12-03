@@ -16,9 +16,9 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq --no-install-recommends git make ca-certificates >/dev/null
 git clone -q --depth 1 --branch "$TAG" https://github.com/Antynea/grub-btrfs.git /src
 D=/deb; rm -rf "$D"
-make -s -C /src install DESTDIR="$D" PREFIX=/usr SYSTEMD=true OPENRC=false INITCPIO=false BIN_DIR=/usr/bin >/dev/null
+make -s -C /src install DESTDIR="$D" PREFIX=/usr SYSTEMD=true OPENRC=false INITCPIO=false GRUB_UPDATE_EXCLUDE=true >/dev/null
 CFG="$D/etc/default/grub-btrfs/config"
-[ -f "$CFG" ] && [ -x "$D/etc/grub.d/41_snapshots-btrfs" ] || { echo "unexpected grub-btrfs install layout" >&2; find "$D" >&2; exit 1; }
+[ -f "$CFG" ] && [ -x "$D/etc/grub.d/41_snapshots-btrfs" ] && [ -f "$D/usr/bin/grub-btrfsd" ] || { echo "unexpected grub-btrfs install layout" >&2; find "$D" >&2; exit 1; }
 # Debian: grub-mkconfig, not grub2-mkconfig; library in /usr/share/grub
 cat >> "$CFG" <<'CFGEOF'
 
@@ -29,7 +29,8 @@ GRUB_BTRFS_MKCONFIG_LIB=/usr/share/grub/grub-mkconfig_lib
 GRUB_BTRFS_SUBMENUNAME="Taoci snapshots"
 GRUB_BTRFS_LIMIT="20"
 CFGEOF
-rm -rf "$D/usr/share/doc"; install -Dm644 /src/LICENSE "$D/usr/share/doc/grub-btrfs/copyright"
+chmod 755 "$D/usr/bin/grub-btrfsd"; gzip -9n "$D"/usr/share/man/man8/*.8
+rm -rf "$D/usr/share/doc" "$D/usr/share/licenses"; install -Dm644 /src/LICENSE "$D/usr/share/doc/grub-btrfs/copyright"
 mkdir -p "$D/DEBIAN"
 printf '/etc/default/grub-btrfs/config\n' > "$D/DEBIAN/conffiles"
 cat > "$D/DEBIAN/control" <<CTL
