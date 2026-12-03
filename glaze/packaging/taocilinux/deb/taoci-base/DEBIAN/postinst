@@ -7,6 +7,10 @@ case "$1" in
         if [ ! -e /etc/os-release ] && [ ! -L /etc/os-release ] && [ -z "$(dpkg-divert --listpackage /etc/os-release)" ]; then
             ln -s ../usr/lib/os-release /etc/os-release
         fi
+        # taoci-logo (os-release LOGO=) in the hicolor theme
+        if command -v gtk-update-icon-cache >/dev/null && [ -f /usr/share/icons/hicolor/index.theme ]; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+        fi
         if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
         # enable on first install only, so an admin's "systemctl disable" survives upgrades
         if [ -z "$2" ]; then
