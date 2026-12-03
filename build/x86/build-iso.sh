@@ -43,7 +43,7 @@ if [ "$INSIDE" = 0 ]; then
     -v "$OUT":/out \
     -v taoci-work:/work \
     -v taoci-cargo-registry:/opt/cargo/registry -v taoci-cargo-git:/opt/cargo/git \
-    -e TAOCI_ISO_VARIANT="$([ "$SLIM" = 1 ] && echo slim)" -e TAOCI_KEEP="$KEEP" \
+    -e TAOCI_ISO_VARIANT="$([ "$SLIM" = 1 ] && echo slim)" -e TAOCI_KEEP="$KEEP" -e TAOCI_SQUASHFS_COMP -e TAOCI_SQUASHFS_LEVEL \
     taoci-builder bash /src/build/x86/build-iso.sh --in-container
   log "done: $OUT"
   ls -l "$OUT" | sed 's/^/    /'
