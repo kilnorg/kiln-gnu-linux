@@ -1,0 +1,8 @@
+// Taoci releases come only from repo.taocilinux.org (origin Taoci). The release suite is frozen; what moves
+// is <release>-security (security fixes from Debian) and <release>-updates (Taoci's own packages).
+// The stock pattern (Debian) matches nothing here. No automatic reboot.
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Taoci,archive=*-security";
+  "origin=Taoci,archive=*-updates";
+};
+Unattended-Upgrade::Automatic-Reboot "false";

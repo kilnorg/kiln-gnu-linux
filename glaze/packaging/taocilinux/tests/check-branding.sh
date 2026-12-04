@@ -12,7 +12,7 @@ while [ $# -gt 0 ]; do case "$1" in --rootfs) ROOT="$2"; shift 2;; --iso-tree) I
 fail=0; bad() { echo "FAIL: $*" >&2; fail=1; }
 
 # Lines containing Debian that are fine: attribution, ID_LIKE, upstream codename vars, URLs of deb.debian.org etc.
-ALLOW='DEBIAN_FRONTEND|from Debian|Debian components|calamares-settings-debian|based on Debian|ID_LIKE=|DEBIAN_CODENAME|[a-z.]*debian\.org|Debian-security|debian-archive-keyring|debian-security|Debian [0-9]+|\(Debian\)|/debian|debootstrap|dpkg|[Dd]ebian-'
+ALLOW='DEBIAN_FRONTEND|from Debian|Debian components|calamares-settings-debian|based on Debian|ID_LIKE=|DEBIAN_CODENAME|[a-z.]*debian\.org|Debian-security|debian-archive-keyring|debian-security|Debian [0-9]+|\(Debian\)|/debian|debootstrap|dpkg|[Dd]ebian-|--mode debian'
 scan() {  # dir ; flag Debian mark lines
   grep -rIin --exclude-dir=.git --exclude-dir=tests --exclude='*.md' 'debian' "$1" 2>/dev/null \
     | grep -Eiv "$ALLOW" | grep -Eiv '^\S+:[0-9]+:\s*#' || true

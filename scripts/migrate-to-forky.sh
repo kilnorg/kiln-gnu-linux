@@ -1,6 +1,8 @@
 #!/bin/sh
-# Move a Taoci GNU/Linux system installed on Debian 13 (trixie) to Debian testing (forky), the base from
-# taoci-base 26.11-13 on (ADR-0009). Only the Debian archive (deb.debian.org, security.debian.org) and Taoci
+# Move a Taoci GNU/Linux system installed on Debian 13 (trixie) to Debian testing (forky). Taoci is based
+# on forky from taoci-base 26.11-13 on (ADR-0009); from 26.12 it installs from its own frozen release of forky
+# on repo.taocilinux.org/taoci (ADR-0010), and the taoci-base installed at the end of this script disables
+# the Debian archive entries itself. Only trixie systems need this script. Only the Debian archive (deb.debian.org, security.debian.org) and Taoci
 # (repo.taocilinux.org) sources are rewritten: trixie becomes forky, trixie-security becomes forky-security,
 # trixie-updates and trixie-backports are dropped. Third-party repositories are left alone. Backups go to
 # /var/backups/taoci-forky-<date>/. Take a snapshot first: this is a major upgrade, and it asks before upgrading.

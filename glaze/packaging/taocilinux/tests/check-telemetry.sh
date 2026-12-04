@@ -52,7 +52,7 @@ case "${1:-}" in
   static) static "${2:?root}";;
   pcap) pcap "${2:?file}";;
   idle) idle "${2:-}" "${3:-}";;
-  selftest) allowed deb.debian.org && allowed x.security.debian.org && ! allowed evil.example.com && echo ok;;
+  selftest) allowed repo.taocilinux.org && allowed x.repo.taocilinux.org && ! allowed deb.debian.org && ! allowed evil.example.com && echo ok;;
   *) sed -n '2,8p' "$0"; exit 2;;
 esac
 exit $fail

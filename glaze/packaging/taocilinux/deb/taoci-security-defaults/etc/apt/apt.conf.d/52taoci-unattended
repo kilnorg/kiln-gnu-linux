@@ -1,9 +1,10 @@
-// Level 1 only: Debian security + Taoci packages. No auto-reboot; fresh channel never auto-applied.
+// Level 1 only: the release's -security (security fixes from Debian) and -updates (Taoci packages) suites.
+// The release suite itself is frozen. No auto-reboot.
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Origins-Pattern {
-  "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
-  "origin=Taoci,codename=${distro_codename},component=main";
+  "origin=Taoci,archive=*-security";
+  "origin=Taoci,archive=*-updates";
 };
 Unattended-Upgrade::Automatic-Reboot "false";
 Unattended-Upgrade::Remove-Unused-Dependencies "false";

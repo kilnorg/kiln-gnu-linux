@@ -15,6 +15,8 @@ __pycache__/
 /packaging/taocilinux/image/config/includes.chroot/usr/share/plymouth
 /packaging/taocilinux/image/config/includes.chroot/usr/share/taoci/taoci-*.deb
 /packaging/taocilinux/image/config/archives/taoci.key.chroot
+/packaging/taocilinux/image/config/taoci-archive-keyring.gpg
+/packaging/taocilinux/image/config/taoci-release
 /packaging/taocilinux/image/config/includes.chroot/etc/skel/.config
 /packaging/taocilinux/image/chroot
 /packaging/taocilinux/image/binary

@@ -4,7 +4,39 @@ set -e
 . /etc/os-release
 case "${1:-help}" in
   info)    exec fastfetch --logo /usr/share/taoci/logo.txt --logo-color-1 '38;2;211;58;38' --logo-color-2 '39' ;;
-  version) echo "$PRETTY_NAME (Debian $(cat /etc/debian_version 2>/dev/null), kernel $(uname -r))" ;;
+  version)
+    case "${2:-}" in
+      -s|--short) echo "$VERSION_ID" ;;
+      *) echo "Taoci GNU/Linux $VERSION_ID (based on Debian ${VERSION_CODENAME:-testing}, kernel $(uname -r))" ;;
+    esac ;;
+  release-upgrade)
+    # Move to the newest Taoci release: its suites replace this release's in taoci.sources, then a full upgrade.
+    # The newest release is read from the signed "current" suite of the Taoci repository.
+    repo=https://repo.taocilinux.org/taoci
+    key=/usr/share/keyrings/taoci-archive-keyring.gpg
+    src=/etc/apt/sources.list.d/taoci.sources
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL --retry 3 -o "$tmp/InRelease" "$repo/dists/current/InRelease" ||
+      { echo "taoci: cannot reach $repo" >&2; exit 1; }
+    gpgv --keyring "$key" --output "$tmp/Release" "$tmp/InRelease" 2>/dev/null ||
+      { echo "taoci: the release index is not signed by the Taoci archive key" >&2; exit 1; }
+    new=$(sed -n 's/^Codename: //p' "$tmp/Release")
+    case "$new" in [0-9][0-9].[0-9][0-9]) ;; *) echo "taoci: unexpected release name '$new'" >&2; exit 1 ;; esac
+    if ! dpkg --compare-versions "$new" gt "$VERSION_ID"; then echo "Taoci $VERSION_ID is the newest release."; exit 0; fi
+    grep -q "^Suites:.*\b$VERSION_ID\b" "$src" 2>/dev/null ||
+      { echo "taoci: $src does not list the $VERSION_ID suites; fix it first" >&2; exit 1; }
+    echo "Taoci $new is out (you have $VERSION_ID)."
+    printf 'Upgrade now? A snapshot is taken first where the system supports it. [y/N] '; read -r a
+    case "$a" in y|Y) ;; *) exit 0 ;; esac
+    if command -v snapper >/dev/null && [ -f /etc/snapper/configs/root ]; then
+      sudo snapper -c root create -c important -d "Before upgrade to Taoci $new" && echo "snapshot taken"
+    fi
+    sudo sed -i "/^Suites:/s/\b$VERSION_ID\b/$new/g" "$src"
+    sudo apt-get update
+    sudo DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+    sudo apt-get -y autoremove
+    . /etc/os-release
+    echo "Now on Taoci $VERSION_ID. Restart to use the new kernel." ;;
   update)
     sudo apt-get update && sudo apt-get -y full-upgrade && sudo apt-get -y autoremove
     command -v flatpak >/dev/null && flatpak update -y --noninteractive || true ;;
@@ -91,7 +123,8 @@ case "${1:-help}" in
     cat <<H
 usage: taoci <command>
   info     system summary with the Taoci logo
-  version  Taoci release, base and kernel versions
+  version  Taoci release, base and kernel (--short: release only)
+  release-upgrade  move to the newest Taoci release (snapshot first)
   update   upgrade APT and Flatpak packages (asks for your password)
   kernel [status|enroll|taoci|stock]
            kernels and Secure Boot key; make the Taoci or the stock kernel the default
