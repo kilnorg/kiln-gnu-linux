@@ -36,6 +36,7 @@ rm -rf "$HERE/config/includes.binary/EFI/taoci"
 # VERSION_ID): debootstrap checks that repository's Release with the binary keyring, live-build's chroot apt
 # trusts the ASCII-armoured copy (config/archives/taoci.key.chroot).
 KEYRING="$HERE/../deb/taoci-base/usr/share/keyrings/taoci-archive-keyring.gpg"
+mkdir -p "$HERE/config/archives"  # nothing else in it is tracked, so git does not create it
 install -m644 "$KEYRING" "$HERE/config/taoci-archive-keyring.gpg"
 gpg --batch --no-default-keyring --keyring "$KEYRING" --export --armor > "$HERE/config/archives/taoci.key.chroot"
 grep -q "BEGIN PGP PUBLIC KEY BLOCK" "$HERE/config/archives/taoci.key.chroot" || { echo "could not export the Taoci archive key" >&2; exit 1; }
