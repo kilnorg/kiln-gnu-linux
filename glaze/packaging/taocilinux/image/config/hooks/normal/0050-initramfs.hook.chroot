@@ -1,0 +1,10 @@
+#!/bin/sh
+# The Taoci kernel package (make bindeb-pkg) does not depend on initramfs-tools, so apt may configure it first;
+# its postinst then makes no initrd, and live-build's later "update-initramfs -u" only refreshes existing ones.
+# Create any initrd that is missing.
+set -e
+for k in /boot/vmlinuz-*; do
+  [ -e "$k" ] || continue
+  v=${k#/boot/vmlinuz-}
+  [ -e "/boot/initrd.img-$v" ] || update-initramfs -c -k "$v"
+done
